@@ -2,6 +2,9 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.2.2] — Bottom Player Bar Icon Spacing Fix
+- **Fixed overlapping Wave («Волна по треку») & Shuffle buttons in bottom player bar**: anchored Like (`cx - 98`) and Wave (`cx - 80`) relative to the center transport controls with a clean gap before Shuffle (`cx - 56`), dynamically sizing track title/artist width (`metaW`) and aligning all bottom bar icons and click hitboxes to the same centerline at all window sizes (`450–656 px`).
+
 ## [v1.2.1] — F3 Overlay Fix, Click-to-Mute, Chat HUD Seekbar & `/nm now` Card
 - **Fixed F3 Auto-Hide Bug (`McCompat.isDebugOverlayVisible`)**: Minecraft 26.4's `DebugScreenOverlay.showDebugScreen()` returns `true` permanently whenever any `ALWAYS_ON` F3+F6 entry (such as FPS) is enabled, causing the HUD player to hide at all times. Switched cleanly to `mc.debugEntries.isOverlayVisible()`, which tracks ONLY whether the F3 screen itself is toggled open!
 - **Interactive Chat-HUD Seekbar & Live Volume Badge**: hovering the HUD while Chat (`T`) is open now displays a clickable progress bar along the bottom edge for instant seeking plus a live volume / `MUTE` indicator in the corner.

@@ -823,31 +823,31 @@ public class MusicBrowserScreen extends Screen {
 		int covY = barY + 10;
 		MusicHudRenderer.drawCoverArt(g, covX, covY, 34, cover, accent, accent2);
 
+		int cx = winX + winW / 2;
+		int iconY = barY + 20;
+		int radioX = cx - 80;
+		int likeX = cx - 98;
+		int metaX = covX + 42;
+		int metaW = Math.max(44, (likeX - 10) - metaX);
+
 		String title = active != null ? active.title() : "Ничего не играет";
 		String artist = active != null ? active.artistsDisplay() : "Выберите трек или Мою волну";
-		int metaW = Math.max(70, (winW / 2) - 135);
-		g.text(this.font, UiRenderHelper.fitUiText(this.font, title, metaW, UiRenderHelper.YM_TEXT), covX + 42, barY + 14, UiRenderHelper.YM_TEXT, false);
-		g.text(this.font, UiRenderHelper.fitUiText(this.font, artist, metaW, UiRenderHelper.YM_TEXT_MUTED), covX + 42, barY + 26, UiRenderHelper.YM_TEXT_MUTED, false);
+		g.text(this.font, UiRenderHelper.fitUiText(this.font, title, metaW, UiRenderHelper.YM_TEXT), metaX, barY + 14, UiRenderHelper.YM_TEXT, false);
+		g.text(this.font, UiRenderHelper.fitUiText(this.font, artist, metaW, UiRenderHelper.YM_TEXT_MUTED), metaX, barY + 26, UiRenderHelper.YM_TEXT_MUTED, false);
 
-		int likeX = covX + 42 + metaW + 8;
-		int likeY = barY + 21;
 		boolean liked = controller.isTrackLiked(active);
-		boolean likeH = mx >= likeX - 4 && mx <= likeX + 15 && my >= likeY - 4 && my <= likeY + 15;
+		boolean likeH = mx >= likeX - 3 && mx <= likeX + 14 && my >= iconY - 4 && my <= iconY + 15;
 		RetinaUiAssets.drawIcon(g, liked ? RetinaUiAssets.Icon.HEART_FILLED : RetinaUiAssets.Icon.HEART_OUTLINE,
-			likeX, likeY, 12, liked ? UiRenderHelper.YM_LIKE_RED : (likeH ? 0xFFFFFFFF : UiRenderHelper.YM_TEXT_MUTED));
+			likeX, iconY, 12, liked ? UiRenderHelper.YM_LIKE_RED : (likeH ? 0xFFFFFFFF : UiRenderHelper.YM_TEXT_MUTED));
 
-		// Similar-Track Wave ("Волна по треку") quick button next to Like!
-		int radioX = likeX + 18;
-		boolean radioH = active != null && mx >= radioX - 3 && mx <= radioX + 14 && my >= likeY - 4 && my <= likeY + 15;
+		// Similar-Track Wave ("Волна по треку") quick button cleanly separated from Like & Shuffle!
+		boolean radioH = active != null && mx >= radioX - 3 && mx <= radioX + 14 && my >= iconY - 4 && my <= iconY + 15;
 		if (active != null) {
-			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.WAVE, radioX, likeY + 1, 11,
+			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.WAVE, radioX, iconY, 11,
 				radioH ? UiRenderHelper.YM_YELLOW : UiRenderHelper.YM_TEXT_MUTED);
 		}
 
-		int cx = winX + winW / 2;
-		int iconY = barY + 20;
-
-		drawControlIcon(g, cx - 54, iconY, 11, RetinaUiAssets.Icon.SHUFFLE,
+		drawControlIcon(g, cx - 56, iconY, 11, RetinaUiAssets.Icon.SHUFFLE,
 			controller.isShuffle() ? UiRenderHelper.YM_YELLOW : UiRenderHelper.YM_TEXT_MUTED, mx, my);
 		drawControlIcon(g, cx - 32, iconY, 12, RetinaUiAssets.Icon.PREV, UiRenderHelper.YM_TEXT, mx, my);
 
@@ -1178,31 +1178,32 @@ public class MusicBrowserScreen extends Screen {
 				return true;
 			}
 
+			int cx = winX + winW / 2;
+			int iconY = barY + 20;
+			int radioX = cx - 80;
+			int likeX = cx - 98;
+			int metaX = winX + 54;
+			int metaW = Math.max(44, (likeX - 10) - metaX);
+
 			// Clicking the bottom track title/artist copies the Yandex Music share link!
-			int metaW = Math.max(70, (winW / 2) - 135);
 			if (controller.getCurrentTrack() != null
-				&& mx >= winX + 54 && mx <= winX + 54 + metaW && my >= barY + 11 && my <= barY + 40) {
+				&& mx >= metaX && mx <= metaX + metaW && my >= barY + 11 && my <= barY + 40) {
 				String url = controller.getCurrentTrack().shareUrl();
 				McCompat.setClipboard(url);
 				hudRenderer.showToast("Ссылка на трек скопирована!", 2200L);
 				return true;
 			}
 
-			int likeX = winX + 12 + 42 + metaW + 8;
-			int likeY = barY + 21;
-			if (mx >= likeX - 5 && mx <= likeX + 15 && my >= likeY - 5 && my <= likeY + 16) {
+			if (mx >= likeX - 4 && mx <= likeX + 14 && my >= iconY - 5 && my <= iconY + 16) {
 				controller.toggleLikeCurrentTrack();
 				return true;
 			}
-			int radioX = likeX + 18;
-			if (controller.getCurrentTrack() != null && mx >= radioX - 3 && mx <= radioX + 15 && my >= likeY - 5 && my <= likeY + 16) {
+			if (controller.getCurrentTrack() != null && mx >= radioX - 3 && mx <= radioX + 14 && my >= iconY - 5 && my <= iconY + 16) {
 				controller.startTrackWave(controller.getCurrentTrack());
 				return true;
 			}
 
-			int cx = winX + winW / 2;
-			int iconY = barY + 20;
-			if (mx >= cx - 60 && mx <= cx - 40 && my >= iconY - 6 && my <= iconY + 18) { controller.toggleShuffle(); return true; }
+			if (mx >= cx - 60 && mx <= cx - 42 && my >= iconY - 6 && my <= iconY + 18) { controller.toggleShuffle(); return true; }
 			if (mx >= cx - 38 && mx <= cx - 18 && my >= iconY - 6 && my <= iconY + 18) { controller.previousTrack(); return true; }
 			if (mx >= cx - 15 && mx <= cx + 15 && my >= barY + 10 && my <= barY + 42) { controller.togglePlayPause(); return true; }
 			if (mx >= cx + 16 && mx <= cx + 36 && my >= iconY - 6 && my <= iconY + 18) { controller.nextTrack(); return true; }
