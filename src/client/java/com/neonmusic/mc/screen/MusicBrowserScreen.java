@@ -105,6 +105,7 @@ public class MusicBrowserScreen extends Screen {
 	private boolean draggingSeek = false;
 	private boolean draggingVolume = false;
 	private boolean showHelpOverlay = false;
+	private boolean karaokeCinemaMode = false;
 
 	private int winX, winY, winW, winH;
 	private int sideW = 138;
@@ -335,6 +336,14 @@ public class MusicBrowserScreen extends Screen {
 			if (refHover) RetinaUiAssets.drawCircle(g, refX, refY, 20, 0xFF1F1F26);
 			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.REFRESH, refX + 5, refY + 5, 10,
 				controller.isLibraryLoading() ? UiRenderHelper.YM_YELLOW : (refHover ? UiRenderHelper.YM_TEXT : UiRenderHelper.YM_TEXT_MUTED));
+		} else if (activeTab == Tab.LYRICS) {
+			int cmX = contentX + contentW - 86;
+			boolean cmH = mx >= cmX && mx <= cmX + 74 && my >= contentY + 10 && my <= contentY + 27;
+			UiRenderHelper.drawModernButton(g, this.font, cmX, contentY + 10, 74, 17, 8,
+				karaokeCinemaMode ? "Список" : "Кино-режим",
+				karaokeCinemaMode ? UiRenderHelper.YM_YELLOW : 0xFF1A1A21,
+				karaokeCinemaMode ? UiRenderHelper.YM_YELLOW_HOVER : 0xFF282832,
+				karaokeCinemaMode ? 0xFF111114 : UiRenderHelper.YM_YELLOW, cmH);
 		} else {
 			int refX = contentX + contentW - 32;
 			int refY = contentY + 10;
@@ -480,6 +489,11 @@ public class MusicBrowserScreen extends Screen {
 
 		int rowH = 22;
 		int totalH = lyrics.lines().size() * rowH;
+
+		if (karaokeCinemaMode) {
+			renderKaraokeCinemaStage(g, lyrics, activeIdx, bx, lyrTop, bw, lyrH, accent, accent2);
+			return;
+		}
 		// Smoothly auto-center active karaoke line unless user scrolled manually recently
 		if (activeIdx >= 0 && System.currentTimeMillis() > manualLyricsScrollUntilMs) {
 			double desired = activeIdx * rowH - lyrH * 0.38;
@@ -513,6 +527,47 @@ public class MusicBrowserScreen extends Screen {
 		g.disableScissor();
 
 		drawListScrollbar(g, bx + bw - 7, lyrTop, lyrH, totalH);
+	}
+
+	private void renderKaraokeCinemaStage(
+		GuiGraphicsExtractor g, LyricsData lyrics, int activeIdx,
+		int bx, int top, int bw, int h, int accent, int accent2
+	) {
+		float beat = controller.audio().getBeatEnergy();
+		int cx = bx + bw / 2;
+		int cy = top + h / 2;
+
+		g.enableScissor(bx + 4, top, bx + bw - 4, top + h);
+		double t = System.currentTimeMillis() * 0.0011;
+		int glowR = 85 + Math.round(beat * 32);
+		RetinaUiAssets.drawRadialGlow(g, cx + (int) (Math.cos(t) * 34), cy - 8, glowR, glowR / 2, UiRenderHelper.withAlpha(accent, 0.28f));
+		RetinaUiAssets.drawRadialGlow(g, cx - (int) (Math.cos(t) * 34), cy + 10, glowR, glowR / 2, UiRenderHelper.withAlpha(accent2, 0.22f));
+
+		int idx = Math.max(0, Math.min(lyrics.lines().size() - 1, activeIdx < 0 ? 0 : activeIdx));
+		String prevText = idx > 0 ? lyrics.lines().get(idx - 1).text() : "";
+		String curText = lyrics.lines().get(idx).text();
+		String nextText = idx + 1 < lyrics.lines().size() ? lyrics.lines().get(idx + 1).text() : "";
+
+		if (!prevText.isBlank()) {
+			MutableComponent pc = UiRenderHelper.fitUiText(this.font, prevText, bw - 36, 0x88CCCCCC);
+			g.text(this.font, pc, cx - this.font.width(pc) / 2, cy - 34, 0x88CCCCCC, false);
+		}
+
+		// Large glowing centered active karaoke line (1.35x scale!)
+		float sc = 1.32f + beat * 0.07f;
+		MutableComponent cc = UiRenderHelper.fitUiText(this.font, curText, Math.round((bw - 34) / sc), UiRenderHelper.YM_YELLOW);
+		int cw = this.font.width(cc);
+		g.pose().pushMatrix();
+		g.pose().translate(cx, cy - 4);
+		g.pose().scale(sc, sc);
+		g.text(this.font, cc, -cw / 2, -4, UiRenderHelper.YM_YELLOW, true);
+		g.pose().popMatrix();
+
+		if (!nextText.isBlank()) {
+			MutableComponent nc = UiRenderHelper.fitUiText(this.font, nextText, bw - 36, 0xAAEEEEF6);
+			g.text(this.font, nc, cx - this.font.width(nc) / 2, cy + 26, 0xAAEEEEF6, false);
+		}
+		g.disableScissor();
 	}
 
 	private List<String> getSearchChips() {
@@ -967,6 +1022,12 @@ public class MusicBrowserScreen extends Screen {
 			int refY = contentY + 10;
 			if (mx >= refX && mx <= refX + 20 && my >= refY && my <= refY + 20) {
 				controller.refreshLibraryAsync();
+				return true;
+			}
+		} else if (activeTab == Tab.LYRICS) {
+			int cmX = contentX + contentW - 86;
+			if (mx >= cmX && mx <= cmX + 74 && my >= contentY + 10 && my <= contentY + 27) {
+				karaokeCinemaMode = !karaokeCinemaMode;
 				return true;
 			}
 		} else {
