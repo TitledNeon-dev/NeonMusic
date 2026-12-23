@@ -117,6 +117,9 @@ public class MusicHudRenderer {
 		if (!cfg.hudEnabled) {
 			return;
 		}
+		if (cfg.hudHideOnDebugF3 && mc.getDebugOverlay() != null && mc.getDebugOverlay().showDebugScreen()) {
+			return;
+		}
 		if (mc.gui.screen() instanceof com.neonmusic.mc.screen.HudEditorScreen) {
 			return;
 		}

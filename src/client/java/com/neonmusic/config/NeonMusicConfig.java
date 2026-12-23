@@ -143,6 +143,7 @@ public class NeonMusicConfig {
 	public boolean hudShowWhenIdle = true;
 	public boolean hudMarqueeScroll = true;
 	public boolean hudWinterFrostOverlay = true;
+	public boolean hudHideOnDebugF3 = true;
 
 	// 3D Volumetric World Lyrics
 	public boolean lyrics3dEnabled = true;
@@ -283,6 +284,7 @@ public class NeonMusicConfig {
 		hudShowWhenIdle = true;
 		hudMarqueeScroll = true;
 		hudWinterFrostOverlay = true;
+		hudHideOnDebugF3 = true;
 	}
 
 	public Path getConfigDir() {

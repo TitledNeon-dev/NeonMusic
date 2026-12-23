@@ -157,6 +157,8 @@ public class HudEditorScreen extends Screen {
 			() -> c.hudWinterFrostOverlay, () -> c.hudWinterFrostOverlay = !c.hudWinterFrostOverlay));
 		hudItems.add(new ToggleSpec("Показывать в простое", "Скрывать плеер автоматически, когда музыка выключена", () -> c.hudShowWhenIdle ? "ВКЛ" : "ВЫКЛ",
 			() -> c.hudShowWhenIdle, () -> c.hudShowWhenIdle = !c.hudShowWhenIdle));
+		hudItems.add(new ToggleSpec("Скрывать при F3", "Автоматически прятать HUD, когда открыто меню отладки F3", () -> c.hudHideOnDebugF3 ? "ВКЛ" : "ВЫКЛ",
+			() -> c.hudHideOnDebugF3, () -> c.hudHideOnDebugF3 = !c.hudHideOnDebugF3));
 
 		// === TAB 2: 3D LYRICS ===
 		if (onPreviewTheme != null) {
