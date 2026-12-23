@@ -307,10 +307,27 @@ public class MusicBrowserScreen extends Screen {
 			UiRenderHelper.drawModernButton(g, this.font, clrX, contentY + 10, 56, 17, 8,
 				"Очистить", 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_TEXT_MUTED, clrH);
 		} else if (activeTab == Tab.LIKED) {
+			int shfX = contentX + contentW - 180;
+			boolean shfH = mx >= shfX && mx <= shfX + 74 && my >= contentY + 10 && my <= contentY + 27;
+			UiRenderHelper.drawModernButton(g, this.font, shfX, contentY + 10, 74, 17, 8,
+				"Вперемешку", 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_TEXT, shfH);
+
 			int srtX = contentX + contentW - 102;
 			boolean srtH = mx >= srtX && mx <= srtX + 66 && my >= contentY + 10 && my <= contentY + 27;
 			UiRenderHelper.drawModernButton(g, this.font, srtX, contentY + 10, 66, 17, 8,
 				likedSort.label, 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_YELLOW, srtH);
+
+			int refX = contentX + contentW - 32;
+			int refY = contentY + 10;
+			boolean refHover = mx >= refX && mx <= refX + 20 && my >= refY && my <= refY + 20;
+			if (refHover) RetinaUiAssets.drawCircle(g, refX, refY, 20, 0xFF1F1F26);
+			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.REFRESH, refX + 5, refY + 5, 10,
+				controller.isLibraryLoading() ? UiRenderHelper.YM_YELLOW : (refHover ? UiRenderHelper.YM_TEXT : UiRenderHelper.YM_TEXT_MUTED));
+		} else if (activeTab == Tab.PLAYLISTS && openedPlaylist != null && !openedPlaylist.tracks().isEmpty()) {
+			int shfX = contentX + contentW - 110;
+			boolean shfH = mx >= shfX && mx <= shfX + 74 && my >= contentY + 10 && my <= contentY + 27;
+			UiRenderHelper.drawModernButton(g, this.font, shfX, contentY + 10, 74, 17, 8,
+				"Вперемешку", UiRenderHelper.YM_YELLOW, UiRenderHelper.YM_YELLOW_HOVER, 0xFF111114, shfH);
 
 			int refX = contentX + contentW - 32;
 			int refY = contentY + 10;
@@ -923,10 +940,27 @@ public class MusicBrowserScreen extends Screen {
 				return true;
 			}
 		} else if (activeTab == Tab.LIKED) {
+			int shfX = contentX + contentW - 180;
+			if (mx >= shfX && mx <= shfX + 74 && my >= contentY + 10 && my <= contentY + 27) {
+				controller.playTrackListShuffled(getFilteredAndSortedLiked(), "Мне нравится");
+				return true;
+			}
 			int srtX = contentX + contentW - 102;
 			if (mx >= srtX && mx <= srtX + 66 && my >= contentY + 10 && my <= contentY + 27) {
 				likedSort = likedSort.next();
 				scrollOffset = targetScrollOffset = 0.0;
+				return true;
+			}
+			int refX = contentX + contentW - 32;
+			int refY = contentY + 10;
+			if (mx >= refX && mx <= refX + 20 && my >= refY && my <= refY + 20) {
+				controller.refreshLibraryAsync();
+				return true;
+			}
+		} else if (activeTab == Tab.PLAYLISTS && openedPlaylist != null && !openedPlaylist.tracks().isEmpty()) {
+			int shfX = contentX + contentW - 110;
+			if (mx >= shfX && mx <= shfX + 74 && my >= contentY + 10 && my <= contentY + 27) {
+				controller.playTrackListShuffled(openedPlaylist.tracks(), openedPlaylist.title());
 				return true;
 			}
 			int refX = contentX + contentW - 32;

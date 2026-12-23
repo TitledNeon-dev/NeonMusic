@@ -403,6 +403,15 @@ public class MusicPlayerController {
 		playTrackAtIndex(queueIndex, false);
 	}
 
+	public void playTrackListShuffled(List<TrackInfo> tracks, String contextName) {
+		if (tracks == null || tracks.isEmpty()) return;
+		List<TrackInfo> shuffled = new ArrayList<>(tracks);
+		Collections.shuffle(shuffled);
+		this.shuffle = true;
+		playTrackList(shuffled, 0, contextName);
+		notifyToast("Запущено вперемешку: " + (contextName == null ? "плейлист" : contextName));
+	}
+
 	public void playQueueIndex(int index) {
 		synchronized (this) {
 			if (index < 0 || index >= queue.size()) return;
