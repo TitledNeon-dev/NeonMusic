@@ -269,6 +269,13 @@ public class NeonMusicClient implements ClientModInitializer {
 				hudRenderer.showToast("3D-кольцо спектра: " + (config.world3dSpectrumRing ? "ВКЛ" : "ВЫКЛ"), 2200L);
 				return 1;
 			}))
+			.then(ClientCommands.literal("sleep")
+				.then(ClientCommands.argument("minutes", IntegerArgumentType.integer(0, 240)).executes(ctx -> {
+					int min = IntegerArgumentType.getInteger(ctx, "minutes");
+					controller.setSleepTimerMinutes(min);
+					return 1;
+				}))
+			)
 			.then(ClientCommands.literal("seek")
 				.then(ClientCommands.argument("seconds", IntegerArgumentType.integer(0, 7200)).executes(ctx -> {
 					int sec = IntegerArgumentType.getInteger(ctx, "seconds");
@@ -407,6 +414,7 @@ public class NeonMusicClient implements ClientModInitializer {
 
 			// Auto-reconnect gracefully if Minecraft launched offline or Wi-Fi briefly dropped
 			controller.tickAutoReconnect();
+			controller.tickSleepTimer();
 
 			// Update smoothed movement & client-only track atmosphere visuals (snowfall, embers, sparks)
 			lyricsManager.tickMotionAndAtmosphere(mc);

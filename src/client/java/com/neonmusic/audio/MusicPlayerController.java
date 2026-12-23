@@ -64,6 +64,7 @@ public class MusicPlayerController {
 	private volatile String statusMessage = "";
 	private volatile long nextReconnectAttemptMs = 0L;
 	private volatile int reconnectBackoffSec = 10;
+	private volatile long sleepTimerEndsAtMs = 0L;
 
 	// Cached library
 	private final List<TrackInfo> likedTracks = new CopyOnWriteArrayList<>();
@@ -165,6 +166,39 @@ public class MusicPlayerController {
 	}
 
 	// ==================== Auth & Library ====================
+
+	public void setSleepTimerMinutes(int minutes) {
+		if (minutes <= 0) {
+			sleepTimerEndsAtMs = 0L;
+			audio.setExternalGainScale(1.0f);
+			notifyToast("Таймер сна отменён");
+			return;
+		}
+		sleepTimerEndsAtMs = System.currentTimeMillis() + minutes * 60_000L;
+		audio.setExternalGainScale(1.0f);
+		notifyToast("Таймер сна: " + minutes + " мин (плавное затухание)");
+	}
+
+	public long getSleepTimerRemainingSec() {
+		if (sleepTimerEndsAtMs <= 0L) return 0L;
+		return Math.max(0L, (sleepTimerEndsAtMs - System.currentTimeMillis()) / 1000L);
+	}
+
+	public void tickSleepTimer() {
+		long end = sleepTimerEndsAtMs;
+		if (end <= 0L) return;
+		long remMs = end - System.currentTimeMillis();
+		if (remMs <= 0L) {
+			sleepTimerEndsAtMs = 0L;
+			audio.pause();
+			audio.setExternalGainScale(1.0f);
+			notifyToast("Таймер сна сработал — музыка на паузе");
+		} else if (remMs < 10_000L) {
+			audio.setExternalGainScale(Math.max(0.02f, remMs / 10_000.0f));
+		} else {
+			audio.setExternalGainScale(1.0f);
+		}
+	}
 
 	public void tickAutoReconnect() {
 		if (!api.hasToken() || isLoggedIn() || authLoading) return;
