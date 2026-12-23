@@ -699,6 +699,14 @@ public class MusicBrowserScreen extends Screen {
 		RetinaUiAssets.drawIcon(g, liked ? RetinaUiAssets.Icon.HEART_FILLED : RetinaUiAssets.Icon.HEART_OUTLINE,
 			likeX, likeY, 12, liked ? UiRenderHelper.YM_LIKE_RED : (likeH ? 0xFFFFFFFF : UiRenderHelper.YM_TEXT_MUTED));
 
+		// Similar-Track Wave ("Волна по треку") quick button next to Like!
+		int radioX = likeX + 18;
+		boolean radioH = active != null && mx >= radioX - 3 && mx <= radioX + 14 && my >= likeY - 4 && my <= likeY + 15;
+		if (active != null) {
+			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.WAVE, radioX, likeY + 1, 11,
+				radioH ? UiRenderHelper.YM_YELLOW : UiRenderHelper.YM_TEXT_MUTED);
+		}
+
 		int cx = winX + winW / 2;
 		int iconY = barY + 20;
 
@@ -934,8 +942,13 @@ public class MusicBrowserScreen extends Screen {
 			int metaW = Math.max(70, (winW / 2) - 135);
 			int likeX = winX + 12 + 42 + metaW + 8;
 			int likeY = barY + 21;
-			if (mx >= likeX - 5 && mx <= likeX + 16 && my >= likeY - 5 && my <= likeY + 16) {
+			if (mx >= likeX - 5 && mx <= likeX + 15 && my >= likeY - 5 && my <= likeY + 16) {
 				controller.toggleLikeCurrentTrack();
+				return true;
+			}
+			int radioX = likeX + 18;
+			if (controller.getCurrentTrack() != null && mx >= radioX - 3 && mx <= radioX + 15 && my >= likeY - 5 && my <= likeY + 16) {
+				controller.startTrackWave(controller.getCurrentTrack());
 				return true;
 			}
 

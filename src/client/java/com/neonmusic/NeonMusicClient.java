@@ -198,6 +198,14 @@ public class NeonMusicClient implements ClientModInitializer {
 				}
 				return 1;
 			}))
+			.then(ClientCommands.literal("radio").executes(ctx -> {
+				if (controller.isLoggedIn()) {
+					controller.startTrackWave(controller.getCurrentTrack());
+				} else {
+					openLoginScreen();
+				}
+				return 1;
+			}))
 			.then(ClientCommands.literal("pause").executes(ctx -> {
 				controller.togglePlayPause();
 				return 1;

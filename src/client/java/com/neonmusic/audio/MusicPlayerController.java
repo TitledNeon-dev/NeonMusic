@@ -279,6 +279,16 @@ public class MusicPlayerController {
 
 	// ==================== My Wave (Моя волна) ====================
 
+	public void startTrackWave(TrackInfo seed) {
+		if (seed == null) {
+			notifyToast("Сначала выберите трек");
+			return;
+		}
+		String cleanId = YandexMusicApi.stripAlbumId(seed.id());
+		startMyWave("track:" + cleanId, "Волна: " + seed.title());
+		notifyToast("Запущена «Волна по треку»: " + seed.title());
+	}
+
 	public void startMyWave(String station, String displayName) {
 		if (!isLoggedIn()) {
 			notifyToast("Сначала войдите в Яндекс Музыку");
