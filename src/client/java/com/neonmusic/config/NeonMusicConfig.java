@@ -87,6 +87,25 @@ public class NeonMusicConfig {
 		}
 	}
 
+	public enum DefaultPhysics {
+		KINETIC_POP("Кинетик"),
+		HEAVY_SLAM("Тяжёлый удар"),
+		DREAM_FLOAT("Полёт во сне"),
+		SNOW_WALTZ("Плавный вальс"),
+		SPEED_DASH("Скоростной рывок"),
+		JUICY_BOUNCE("Упругий баунс"),
+		BOOM_PUNCH("Взрывной поп"),
+		CYBER_GLITCH("Кибер-глитч");
+
+		private final String label;
+		DefaultPhysics(String label) { this.label = label; }
+		public String label() { return label; }
+		public DefaultPhysics next() {
+			DefaultPhysics[] vals = values();
+			return vals[(ordinal() + 1) % vals.length];
+		}
+	}
+
 	public enum EqPreset {
 		FLAT("Стандарт", 1.0f, 1.0f, 1.0f),
 		BASS_HEAVY("Глубокий бас", 1.55f, 0.94f, 1.04f),
@@ -150,6 +169,7 @@ public class NeonMusicConfig {
 	public LyricsMode lyrics3dMode = LyricsMode.KINETIC_WORDS;
 	public LyricFontStyle lyrics3dFont = LyricFontStyle.UNBOUNDED;
 	public LyricColorTheme lyrics3dColorTheme = LyricColorTheme.ALBUM;
+	public DefaultPhysics lyrics3dDefaultPhysics = DefaultPhysics.KINETIC_POP;
 	public float lyrics3dScale = 1.35f;
 	public float lyrics3dDistance = 4.0f;
 	public float lyrics3dHeightOffset = 0.60f;
@@ -231,6 +251,7 @@ public class NeonMusicConfig {
 		if (lyrics3dMode == null) lyrics3dMode = LyricsMode.KINETIC_WORDS;
 		if (lyrics3dFont == null) lyrics3dFont = LyricFontStyle.UNBOUNDED;
 		if (lyrics3dColorTheme == null) lyrics3dColorTheme = LyricColorTheme.ALBUM;
+		if (lyrics3dDefaultPhysics == null) lyrics3dDefaultPhysics = DefaultPhysics.KINETIC_POP;
 		if (eqPreset == null) eqPreset = EqPreset.FLAT;
 		if (recentSearches == null) recentSearches = new ArrayList<>();
 		if (perTrackOffsets == null) perTrackOffsets = new HashMap<>();
@@ -352,6 +373,7 @@ public class NeonMusicConfig {
 		lyrics3dMode = LyricsMode.KINETIC_WORDS;
 		lyrics3dFont = LyricFontStyle.UNBOUNDED;
 		lyrics3dColorTheme = LyricColorTheme.ALBUM;
+		lyrics3dDefaultPhysics = DefaultPhysics.KINETIC_POP;
 		lyrics3dScale = 1.35f;
 		lyrics3dDistance = 4.0f;
 		lyrics3dHeightOffset = 0.60f;
@@ -421,6 +443,7 @@ public class NeonMusicConfig {
 			this.lyrics3dMode = in.lyrics3dMode;
 			this.lyrics3dFont = in.lyrics3dFont;
 			this.lyrics3dColorTheme = in.lyrics3dColorTheme;
+			this.lyrics3dDefaultPhysics = in.lyrics3dDefaultPhysics;
 			this.lyrics3dScale = in.lyrics3dScale;
 			this.lyrics3dDistance = in.lyrics3dDistance;
 			this.lyrics3dHeightOffset = in.lyrics3dHeightOffset;

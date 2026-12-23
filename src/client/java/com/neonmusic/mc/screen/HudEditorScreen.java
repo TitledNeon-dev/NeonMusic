@@ -196,6 +196,9 @@ public class HudEditorScreen extends Screen {
 			() -> true, () -> c.lyrics3dMode = c.lyrics3dMode.next()));
 		lyricItems.add(new ToggleSpec("Палитра 3D", "Цвет объёма: под обложку, жёлтый, белый или неон", () -> c.lyrics3dColorTheme.label(),
 			() -> true, () -> c.lyrics3dColorTheme = c.lyrics3dColorTheme.next()));
+		lyricItems.add(new ToggleSpec("Физика обычных треков", "Стиль 3D-движения букв для всех остальных песен", () -> c.lyrics3dDefaultPhysics.label(),
+			() -> c.lyrics3dDefaultPhysics != NeonMusicConfig.DefaultPhysics.KINETIC_POP,
+			() -> c.lyrics3dDefaultPhysics = c.lyrics3dDefaultPhysics.next()));
 
 		lyricItems.add(new SectionHeader("Время и синхронизация"));
 		lyricItems.add(new SliderSpec("Время жизни текста", "Сколько секунд слова висят в мире до исчезновения", 1.2f, 10.0f,

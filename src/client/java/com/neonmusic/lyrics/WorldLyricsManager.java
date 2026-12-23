@@ -476,6 +476,19 @@ public class WorldLyricsManager {
 			finalScale = extraScale;
 		}
 
+		SpecialTrackTheme.AnimStyle resolvedAnim = (theme != SpecialTrackTheme.NONE)
+			? themeStyle.animStyle()
+			: switch (cfg.lyrics3dDefaultPhysics) {
+				case HEAVY_SLAM -> SpecialTrackTheme.AnimStyle.RUST_SLAM;
+				case DREAM_FLOAT -> SpecialTrackTheme.AnimStyle.DREAM_ASCEND;
+				case SNOW_WALTZ -> SpecialTrackTheme.AnimStyle.SNOW_WALTZ;
+				case SPEED_DASH -> SpecialTrackTheme.AnimStyle.SPEED_DASH;
+				case JUICY_BOUNCE -> SpecialTrackTheme.AnimStyle.JUICY_BOUNCE;
+				case BOOM_PUNCH -> SpecialTrackTheme.AnimStyle.BOOM_EXPLODE;
+				case CYBER_GLITCH -> SpecialTrackTheme.AnimStyle.GLITCH_PULSE;
+				default -> SpecialTrackTheme.AnimStyle.STANDARD;
+			};
+
 		WorldLyricParticle particle = new WorldLyricParticle(
 			lines,
 			finalPos,
@@ -493,7 +506,7 @@ public class WorldLyricsManager {
 			(seq * 1.618f) % 6.28f,
 			cfg.lyrics3dDriftSpeed,
 			isAccent,
-			themeStyle.animStyle(),
+			resolvedAnim,
 			themeStyle.fontOverride(),
 			themeStyle.propKind(),
 			themeStyle.stageEffect(),
