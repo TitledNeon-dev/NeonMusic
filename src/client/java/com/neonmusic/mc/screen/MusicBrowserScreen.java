@@ -12,6 +12,7 @@ import com.neonmusic.audio.MusicPlayerController;
 import com.neonmusic.config.NeonMusicConfig;
 import com.neonmusic.lyrics.SpecialTrackTheme;
 import com.neonmusic.mc.CoverTextureManager;
+import com.neonmusic.mc.compat.McCompat;
 import com.neonmusic.mc.render.MusicHudRenderer;
 import com.neonmusic.mc.render.RetinaUiAssets;
 import com.neonmusic.mc.render.UiRenderHelper;
@@ -913,7 +914,7 @@ public class MusicBrowserScreen extends Screen {
 			{"Чат [T] + HUD", "Кнопки на плеере + колёсико громкости"},
 			{"/nm play <текст>", "Найти и сразу включить трек из чата"},
 			{"/nm radio / dislike", "Волна по треку / обучить Волну (дизлайк)"},
-			{"/nm sleep <мин>", "Таймер сна с плавным 10-сек затуханием"}
+			{"/nm theme <шаблон>", "Своя 3D-тема трека (cyber/winter/sakura...)"}
 		};
 		int ry = my0 + 34;
 		for (String[] r : rows) {
@@ -976,13 +977,14 @@ public class MusicBrowserScreen extends Screen {
 		int utilY = barY - 46;
 		if (mx >= winX + 8 && mx <= winX + sideW - 8 && my >= utilY && my <= utilY + 19) {
 			var client = com.neonmusic.NeonMusicClient.getInstance();
-			Minecraft.getInstance().gui.setScreen(new HudEditorScreen(controller, hudRenderer, this, onSpawnTestLyric,
-				client != null ? client::previewSpecialTheme : null));
+			McCompat.setScreen(new HudEditorScreen(controller, hudRenderer, this, onSpawnTestLyric,
+				client != null ? client::previewSpecialTheme : null,
+				client != null ? client.getCustomThemes() : null));
 			return true;
 		}
 		if (mx >= winX + 8 && mx <= winX + sideW - 8 && my >= utilY + 22 && my <= utilY + 41) {
 			if (controller.isLoggedIn()) controller.logout();
-			Minecraft.getInstance().gui.setScreen(new YandexLoginScreen(controller, authService, covers, hudRenderer, onSpawnTestLyric));
+			McCompat.setScreen(new YandexLoginScreen(controller, authService, covers, hudRenderer, onSpawnTestLyric));
 			return true;
 		}
 
@@ -1061,7 +1063,7 @@ public class MusicBrowserScreen extends Screen {
 		// 5. Not logged in CTA
 		if (!controller.isLoggedIn() && activeTab != Tab.CHART && activeTab != Tab.RECENT && activeTab != Tab.LYRICS) {
 			if (mx >= contentX + 32 && mx <= contentX + 194 && my >= contentY + 102 && my <= contentY + 126) {
-				Minecraft.getInstance().gui.setScreen(new YandexLoginScreen(controller, authService, covers, hudRenderer, onSpawnTestLyric));
+				McCompat.setScreen(new YandexLoginScreen(controller, authService, covers, hudRenderer, onSpawnTestLyric));
 				return true;
 			}
 		}
@@ -1177,7 +1179,7 @@ public class MusicBrowserScreen extends Screen {
 			if (controller.getCurrentTrack() != null
 				&& mx >= winX + 54 && mx <= winX + 54 + metaW && my >= barY + 11 && my <= barY + 40) {
 				String url = controller.getCurrentTrack().shareUrl();
-				Minecraft.getInstance().keyboardHandler.setClipboard(url);
+				McCompat.setClipboard(url);
 				hudRenderer.showToast("Ссылка на трек скопирована!", 2200L);
 				return true;
 			}

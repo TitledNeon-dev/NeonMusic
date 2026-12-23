@@ -5,8 +5,10 @@ import com.neonmusic.api.model.TrackInfo;
 import com.neonmusic.audio.Mp3AudioEngine;
 import com.neonmusic.audio.MusicPlayerController;
 import com.neonmusic.config.NeonMusicConfig;
+import com.neonmusic.lyrics.CustomTrackThemeStore;
 import com.neonmusic.lyrics.SpecialTrackTheme;
 import com.neonmusic.mc.CoverTextureManager;
+import com.neonmusic.mc.compat.McCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -33,6 +35,7 @@ public class MusicHudRenderer {
 	private final MusicPlayerController controller;
 	private final CoverTextureManager covers;
 	private Supplier<SpecialTrackTheme> activeThemeSupplier = () -> SpecialTrackTheme.NONE;
+	private Supplier<CustomTrackThemeStore.CustomThemeEntry> activeCustomThemeSupplier = () -> null;
 
 	private volatile String toastText = "";
 	private volatile long toastUntilMs = 0L;
@@ -57,6 +60,10 @@ public class MusicHudRenderer {
 
 	public void setActiveThemeSupplier(Supplier<SpecialTrackTheme> supplier) {
 		this.activeThemeSupplier = supplier != null ? supplier : () -> SpecialTrackTheme.NONE;
+	}
+
+	public void setActiveCustomThemeSupplier(Supplier<CustomTrackThemeStore.CustomThemeEntry> supplier) {
+		this.activeCustomThemeSupplier = supplier != null ? supplier : () -> null;
 	}
 
 	public void showToast(String message, long durationMs) {
@@ -117,10 +124,10 @@ public class MusicHudRenderer {
 		if (!cfg.hudEnabled) {
 			return;
 		}
-		if (cfg.hudHideOnDebugF3 && mc.getDebugOverlay() != null && mc.getDebugOverlay().showDebugScreen()) {
+		if (cfg.hudHideOnDebugF3 && McCompat.isDebugOverlayVisible()) {
 			return;
 		}
-		if (mc.gui.screen() instanceof com.neonmusic.mc.screen.HudEditorScreen) {
+		if (McCompat.currentScreen() instanceof com.neonmusic.mc.screen.HudEditorScreen) {
 			return;
 		}
 		TrackInfo track = controller.getCurrentTrack();
@@ -150,7 +157,9 @@ public class MusicHudRenderer {
 		vinylSpeed += (targetSpeed - vinylSpeed) * Math.min(1.0f, dt * 4.2f);
 		vinylAngleRad = (vinylAngleRad + vinylSpeed * dt) % (float) (Math.PI * 2.0);
 
-		boolean snowActive = activeThemeSupplier.get().hasFrostVignette();
+		CustomTrackThemeStore.CustomThemeEntry custom = activeCustomThemeSupplier.get();
+		boolean snowActive = activeThemeSupplier.get().hasFrostVignette()
+			|| (custom != null && custom.resolvedAtmosphere() == CustomTrackThemeStore.Atmosphere.SNOW);
 		float targetFrost = snowActive ? 1.0f : 0.0f;
 		frostAlpha += (targetFrost - frostAlpha) * Math.min(1.0f, dt * 1.4f);
 	}
@@ -577,6 +586,10 @@ public class MusicHudRenderer {
 	private String resolveContextLabel(TrackInfo track, boolean editorPreview) {
 		if (track == null && !editorPreview) {
 			return controller.isLoggedIn() ? "Яндекс Музыка" : "Войдите через [M]";
+		}
+		CustomTrackThemeStore.CustomThemeEntry activeCustom = activeCustomThemeSupplier.get();
+		if (activeCustom != null) {
+			return activeCustom.displayBadge();
 		}
 		SpecialTrackTheme activeSpecial = activeThemeSupplier.get();
 		if (activeSpecial != SpecialTrackTheme.NONE && !activeSpecial.displayBadge().isBlank()) {

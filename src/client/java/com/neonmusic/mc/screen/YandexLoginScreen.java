@@ -4,6 +4,7 @@ import com.neonmusic.api.YandexAuthService;
 import com.neonmusic.api.model.DeviceAuthState;
 import com.neonmusic.audio.MusicPlayerController;
 import com.neonmusic.mc.CoverTextureManager;
+import com.neonmusic.mc.compat.McCompat;
 import com.neonmusic.mc.render.MusicHudRenderer;
 import com.neonmusic.mc.render.RetinaUiAssets;
 import com.neonmusic.mc.render.UiRenderHelper;
@@ -80,7 +81,7 @@ public class YandexLoginScreen extends Screen {
 		super.tick();
 		if (!transitioned && controller.isLoggedIn()) {
 			transitioned = true;
-			Minecraft.getInstance().gui.setScreen(new MusicBrowserScreen(controller, authService, covers, hudRenderer, onSpawnTestLyric));
+			McCompat.setScreen(new MusicBrowserScreen(controller, authService, covers, hudRenderer, onSpawnTestLyric));
 		}
 	}
 
@@ -209,8 +210,8 @@ public class YandexLoginScreen extends Screen {
 		int btn1Y = cardY + 130;
 		if (mx >= boxX && mx <= boxX + boxW && my >= btn1Y && my <= btn1Y + 24) {
 			DeviceAuthState st = authService.getState();
-			if (st.userCode() != null && !st.userCode().isBlank() && this.minecraft != null) {
-				this.minecraft.keyboardHandler.setClipboard(st.userCode());
+			if (st.userCode() != null && !st.userCode().isBlank()) {
+				McCompat.setClipboard(st.userCode());
 			}
 			UiRenderHelper.openUrlInBrowser(authService.getLocalPortalUrl());
 			hudRenderer.showToast("Открыта страница входа — код скопирован", 4000L);
@@ -221,8 +222,8 @@ public class YandexLoginScreen extends Screen {
 		int leftW = boxW - 88;
 		if (mx >= boxX && mx <= boxX + leftW && my >= btn2Y && my <= btn2Y + 22) {
 			DeviceAuthState st = authService.getState();
-			if (st.userCode() != null && !st.userCode().isBlank() && this.minecraft != null) {
-				this.minecraft.keyboardHandler.setClipboard(st.userCode());
+			if (st.userCode() != null && !st.userCode().isBlank()) {
+				McCompat.setClipboard(st.userCode());
 			}
 			String url = st.verificationUrl().isBlank() ? "https://ya.ru/device" : st.verificationUrl();
 			UiRenderHelper.openUrlInBrowser(url);
@@ -251,8 +252,9 @@ public class YandexLoginScreen extends Screen {
 		int botY = cardY + cardH - 30;
 		if (mx >= boxX && mx <= boxX + 112 && my >= botY && my <= botY + 20) {
 			var client = com.neonmusic.NeonMusicClient.getInstance();
-			Minecraft.getInstance().gui.setScreen(new HudEditorScreen(controller, hudRenderer, this, onSpawnTestLyric,
-				client != null ? client::previewSpecialTheme : null));
+			McCompat.setScreen(new HudEditorScreen(controller, hudRenderer, this, onSpawnTestLyric,
+				client != null ? client::previewSpecialTheme : null,
+				client != null ? client.getCustomThemes() : null));
 			return true;
 		}
 		if (mx >= boxX + boxW - 76 && mx <= boxX + boxW && my >= botY && my <= botY + 20) {

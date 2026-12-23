@@ -1,0 +1,44 @@
+# Changelog — NeonMusic
+
+All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
+
+## [v1.2.0] — Global Update #2: Custom Theme Studio & Future-Proof MC Compat Layer
+- **Custom 3D Track Theme Studio (`CustomTrackThemeStore`)**: assign custom 3D motion physics, any of 24 3D volumetric props, stage lighting effects, and personal client-only world atmospheres (`SNOW`, `CHERRY`, `RAIN`, `EMBERS`, `SPARKS`, `STARLIGHT`) to **any track in Yandex Music**, persisted in `config/neonmusic_custom_themes.json`.
+- **In-Game Studio UI & Commands**: added 6 1-click templates (`cyber`, `winter`, `rust`, `sakura`, `luxury`, `glitch`) + per-property toggles in `H` → `3D-текст` and `/nm theme <preset|clear|custom ...>`.
+- **Future-Proof Minecraft Compatibility Adapter (`com.neonmusic.mc.compat.McCompat`)**: isolated MC 26.4 screen, debug overlay, clipboard, chat, HUD, and world-render hooks into a single class for effortless updates to MC 26.5+.
+- **Full Documentation & 19 Automated JUnit Tests**: updated `README.md`, added `CHANGELOG.md`, and expanded automated test coverage to 19 tests.
+
+### Cycle 2 Incremental Updates (v1.1.1 – v1.1.10)
+- **v1.1.10**: Pre-1.2 stability audit, GPU `TextureResources` / `NativeImage` leak prevention on shutdown, clean preview reset on track switch/disconnect, and expanded test suite to 17 JUnit tests.
+- **v1.1.9**: WCAG 2.1 album palette contrast safety (`relativeLuminance`, `contrastRatio`, `ensureReadableContrast`) and toggleable **High-Contrast Mode (WCAG AAA)** in `H` → `HUD`.
+- **v1.1.8**: Yandex Rotor **Like/Unlike/Dislike Wave Training** — added `× Не моё` button on the My Wave hero card and `/nm dislike` command.
+- **v1.1.7**: Selectable 3D motion physics engine (`DefaultPhysics` — 8 styles) for all regular tracks in `H` → `3D-текст`.
+- **v1.1.6**: 1-click Yandex Music share link copy (click track title in bottom bar or `/nm share`).
+- **v1.1.5**: Smart HUD auto-hide when the Minecraft F3 debug overlay is open (`hudHideOnDebugF3`).
+- **v1.1.4**: Per-track LRC sync offset memory (`perTrackOffsets`, `/nm trackoffset <ms>`).
+- **v1.1.3**: Sleep Timer with smooth 10-second fade-out (`/nm sleep <min>` + `H` → `Аудио` toggle).
+- **v1.1.2**: Karaoke **Cinema Focus Mode** («Кино-режим») inside `Текст` tab with beat-pulsing centered typography and dual ambient aurora.
+- **v1.1.1**: 1-click **«Вперемешку»** shuffle-play button on «Мне нравится» and opened Playlists.
+
+## [v1.1.0] — Global Update #1: Spectrum Bar, 3D Spectrum Ring, 6-Preset DSP EQ & Track Banners
+- **5th HUD Style `SPECTRUM_BAR`** («Спектр-бар 16x»): full-width 16-band real-time Goertzel DFT spectrum analyzer with smooth peak-hold caps.
+- **3D Holographic World Spectrum Ring (`WorldSpectrumVisualizer`)**: toggleable 32-bar luminous 3D spectrum orbiting player feet (`/nm ring` or `H` → `3D-текст`).
+- **6 Real 3-Band DSP EQ Presets (`EqPreset`)**: `Стандарт`, `Глубокий бас`, `Phonk / Trap`, `Рок / Гранж`, `Чистый вокал`, `Ночной Lo-Fi` (`/nm eq` or `H` → `Аудио`).
+- **Animated Track-Change Cover Banner**: sleek top cover notification banner with album accent & special-theme badge (`notifyOnTrackChange`).
+
+### Cycle 1 Incremental Updates (v1.0.1 – v1.0.10)
+- **v1.0.10**: Token-free JSON style profile export/import (strictly strips `yandexToken` and search history) + in-hub `?` hotkeys cheatsheet modal.
+- **v1.0.9**: Instant offline filter search box & 4 sort modes (`Новые`, `3D-темы`, `А–Я`, `Короткие`) inside «Мне нравится».
+- **v1.0.8**: Distance-based adaptive 3D extrusion LOD (`lyrics3dAdaptiveLod`) + configurable max active 3D sculptures (`8–48`).
+- **v1.0.7**: Exponential-backoff auto-reconnect (`tickAutoReconnect`) + live green/yellow/red connection status dot in sidebar.
+- **v1.0.6**: Similar-Track Radio («Волна по треку», Rotor `track:<id>`) button in bottom bar + `/nm radio`.
+- **v1.0.5**: Clickable frosted HUD mini-controls + mouse-wheel volume when Minecraft Chat (`T`) is open.
+- **v1.0.4**: Clickless anti-pop pause ramp-down & external gain scaling in `Mp3AudioEngine`.
+- **v1.0.3**: Crisp daylight sky-contrast 3D back-rim & smooth cubic pass-through proximity fade (`0.42–1.15` blocks).
+- **v1.0.2**: Zero-lyrics & instrumental beat-reactive 3D prop/shockwave sculptures for special tracks.
+- **v1.0.1**: Interactive 23-theme `< Пред / Превью / След >` showcase picker in `HudEditorScreen` + live special-theme badge in HUD.
+
+## [v1.0.0] — Initial Public Release
+- Full Yandex Music OAuth Device Flow + localhost portal, My Wave (Rotor Session API), Liked, Playlists, Chart, Search, Queue, Recently Played history, and interactive Karaoke Lyrics.
+- Retina-antialiased HUD player (4 styles: Yandex Card, Compact Bar, Dynamic Pill, Spinning Vinyl Disc), Goertzel 16-band DFT spectrum, Bass Boost, disk cover cache.
+- Volumetric 3D world-space lyrics with **23 bespoke hand-crafted track animations** (forestdump — Клановая жизнь, Let It Snow!, Nirvana — Smells Like Teen Spirit, plus 20 custom Liked tracks), 9 physics engines, 20 true 3D volumetric props (15× 256×256 supersampled emblems + geometric 3D meshes), and 5 stage lighting effects.

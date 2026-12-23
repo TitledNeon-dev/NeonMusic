@@ -1,38 +1,49 @@
 # NeonMusic — Yandex Music inside Minecraft (Fabric 26.4)
 
-A modern, fully customizable **Yandex Music** client mod for **Minecraft 26.4 (Fabric)** featuring a sleek Retina-antialiased HUD player, in-game Yandex Music Hub, real-time 16-band Goertzel DFT audio spectrum, and true **volumetric 3D world-space lyrics** anchored in real coordinates along your movement path.
+A modern, Retina-antialiased **Yandex Music** client mod for **Minecraft 26.4 (Fabric)** featuring a deeply customizable HUD player, full in-game Yandex Music Hub, real-time 16-band Goertzel DFT audio spectrum + 3D holographic spectrum ring, 6 real DSP EQ presets, and **volumetric 3D world-space lyrics** with 23 hand-crafted track shows + an in-game **Custom 3D Track Theme Studio**.
 
-## Highlights
+## Highlights (v1.2.0)
 
 - **Direct Yandex Music Integration**:
-  - One-click **Yandex ID OAuth Device Flow** with a built-in localhost login portal (automatically linked in chat on first join).
-  - Full access to **«Моя волна»** (modern Rotor Session API + mood/genre vibes), **Мне нравится**, **Плейлисты**, **Чарт**, **Поиск**, **Очередь**, **Недавние**, and interactive **Караоке-текст** (click any lyric line to seek!).
-- **Fully Customizable HUD Player**:
-  - 4 visual styles: **Yandex Card**, **Compact Bar**, **Dynamic Glass Pill**, and **Spinning Vinyl Disc**.
-  - Drag-and-drop position, corner-handle scale, edge-handle width, opacity, rounded corners, blurred album-art glass backdrops, marquee scrolling, and live DFT equalizer.
-- **Volumetric 3D World-Space Lyrics**:
-  - Extruded 3D typography spawning ahead along your gaze and movement direction (including Sprint & Elytra speed prediction) so you can run past words and inspect them from behind.
-  - **23 bespoke hand-crafted 3D track animations** featuring custom physics, 20 true 3D volumetric props (3D C4 with blinking LED, 3D crystals, spinning rings, extruded 256×256 emblems), 3D stage beams/lasers, shockwave rings, and client-only world atmospheres (personal snowfall, cherry blossom petals, midnight drizzle, sparks).
-- **Pure-Java Audio Engine**:
-  - Progressive low-latency MP3 streaming (`jlayer` bundled via jar-in-jar — zero external native binaries).
-  - Hardware-synced `SourceDataLine` clock for tight LRC vocal sync, 16-band Hann-windowed Goertzel DFT spectrum analyzer, Bass Boost (`0–100%`), and next-track CDN URL prefetching.
+  - One-click **Yandex ID OAuth Device Flow** with a built-in localhost login portal (automatically linked in chat on first join) and automatic exponential-backoff reconnect.
+  - Full access to **«Моя волна»** (modern Rotor Session API, mood/genre vibes, **Like & Dislike wave training**, and **Similar-Track Radio** `Волна по треку`), **Мне нравится** (instant search filter, 4 sort modes, 1-click Shuffle), **Плейлисты**, **Чарт**, **Поиск**, **Очередь**, **Недавние**, and **Караоке-текст** (including **Cinema Focus Mode** & click-to-seek!).
+- **5 Customizable HUD Styles & WCAG Contrast Safety**:
+  - **Yandex Card**, **Compact Bar**, **Dynamic Glass Pill**, **Spinning Vinyl Disc**, and **16-Band Spectrum Bar**.
+  - Drag-and-drop position with snap guides, corner-handle scale, edge-handle width, blurred album backdrops, marquee scrolling, **interactive mini-controls & scroll-wheel volume when Chat (`T`) is open**, animated track-change cover banners, smart auto-hide on F3 debug overlay, **WCAG 2.1 album palette contrast safety**, and **High-Contrast Mode**.
+  - Token-free **JSON style profile export/import** to share HUD & 3D presets safely with friends.
+- **Volumetric 3D World-Space Lyrics & Custom Theme Studio**:
+  - Extruded 3D typography anchored in world space along your gaze and movement path (walking, sprinting, boats, Elytra) with adaptive distance LOD, daylight sky-contrast back-rim, smooth pass-through fade, and 8 selectable motion physics engines for all tracks.
+  - **23 bespoke hand-crafted 3D track shows** with 20 true 3D volumetric props (3D C4 with blinking LED, crystals, spinning rings, 256×256 extruded emblems), 5 stage light effects, zero-lyrics beat sculptures, and personal world atmospheres (snowfall, sakura, rain, sparks, embers).
+  - **Custom 3D Track Theme Studio (`v1.2.0`)**: assign custom 3D physics, 3D props, stage lighting, and personal weather/particles to **ANY song in Yandex Music** via `H` → `3D-текст` or `/nm theme` (saved in `config/neonmusic_custom_themes.json`).
+  - **3D Holographic World Spectrum Ring**: toggleable 32-bar real-time Goertzel DFT neon spectrum orbiting your feet (`/nm ring`).
+- **Pure-Java DSP Audio Engine**:
+  - Progressive low-latency MP3 streaming (`jlayer` bundled via jar-in-jar), clickless anti-pop pause ramping, hardware-synced `SourceDataLine` clock, **per-track LRC sync offset memory**, **Sleep Timer** with 10-second fade-out, Bass Boost (`0–100%`), and **6 real 3-band DSP EQ presets** (`Flat`, `Bass Heavy`, `Phonk/Trap`, `Rock/Grunge`, `Vocal Clear`, `Night Lo-Fi`).
+- **Future-Proof Porting Architecture (`McCompat`)**:
+  - Pure-Java API/audio/lyrics core + version-isolated `com.neonmusic.mc.compat.McCompat` adapter so updating to future Minecraft versions touches minimal code.
 
 ## Controls & Commands
 
 | Key / Command | Action |
 |---|---|
-| `M` | Open Yandex Music Hub |
-| `H` | Open HUD & 3D Lyrics Visual Studio |
-| `K` | Play / Pause |
-| `[` / `]` | Previous / Next Track |
-| `L` | Like / Unlike Current Track |
-| `O` | Toggle 3D World Lyrics |
+| `M` / `H` | Open Yandex Music Hub / HUD & 3D Theme Studio |
+| `K` / `[` / `]` | Play-Pause / Previous / Next Track |
+| `L` / `O` | Like Track / Toggle 3D World Lyrics |
 | `=` / `-` | Volume Up / Down (+5% / -5% with live OSD) |
-| `/nm play <query>` | Search and play a track straight from chat |
-| `/nm wave` | Start «Моя волна» |
-| `/nm preview <key>` | Preview any of the 23 custom 3D track themes |
+| Chat (`T`) + HUD hover | Clickable HUD mini-controls + mouse-wheel volume |
+| `/nm play <query>` | Search and play a track straight from chat (no args: play/pause) |
+| `/nm wave` / `/nm radio` | Start «Моя волна» or «Волна по текущему треку» |
+| `/nm dislike` | Dislike current track & train «Моя волна» immediately |
+| `/nm theme <cyber\|winter\|rust\|sakura\|luxury\|glitch\|clear>` | Assign or reset a custom 3D Studio theme on the current track |
+| `/nm preview <key>` | Preview any of the 23 built-in custom 3D track themes |
+| `/nm eq` / `/nm ring` | Cycle 6 DSP EQ presets / Toggle 3D World Spectrum Ring |
+| `/nm sleep <min>` | Set Sleep Timer with smooth 10-second fade-out (`0` cancels) |
 | `/nm vol <0-100>` / `/nm bass <0-100>` | Adjust volume or Bass Boost |
-| `/nm seek <sec>` / `/nm offset <ms>` | Seek track or calibrate LRC sync offset |
+| `/nm seek <sec>` / `/nm offset <ms>` / `/nm trackoffset <ms>` | Seek, global LRC offset, or per-track LRC sync offset |
+| `/nm share` | Copy Yandex Music link for current track to clipboard |
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for the complete release history from `v1.0.0` to `v1.2.0`.
 
 ## Building from Source
 

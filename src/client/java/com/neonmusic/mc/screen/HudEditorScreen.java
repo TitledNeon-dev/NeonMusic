@@ -2,7 +2,9 @@ package com.neonmusic.mc.screen;
 
 import com.neonmusic.audio.MusicPlayerController;
 import com.neonmusic.config.NeonMusicConfig;
+import com.neonmusic.lyrics.CustomTrackThemeStore;
 import com.neonmusic.lyrics.SpecialTrackTheme;
+import com.neonmusic.mc.compat.McCompat;
 import com.neonmusic.mc.render.MusicHudRenderer;
 import com.neonmusic.mc.render.RetinaUiAssets;
 import com.neonmusic.mc.render.UiRenderHelper;
@@ -60,6 +62,8 @@ public class HudEditorScreen extends Screen {
 	private final Screen parent;
 	private final Runnable onSpawnTestLyric;
 	private final Consumer<SpecialTrackTheme> onPreviewTheme;
+	private final CustomTrackThemeStore customThemes;
+	private int studioPresetIdx = 0;
 
 	private DockTab activeTab = DockTab.HUD;
 	private double dockScroll = 0.0;
@@ -100,12 +104,24 @@ public class HudEditorScreen extends Screen {
 		Runnable onSpawnTestLyric,
 		Consumer<SpecialTrackTheme> onPreviewTheme
 	) {
+		this(controller, hudRenderer, parent, onSpawnTestLyric, onPreviewTheme, null);
+	}
+
+	public HudEditorScreen(
+		MusicPlayerController controller,
+		MusicHudRenderer hudRenderer,
+		Screen parent,
+		Runnable onSpawnTestLyric,
+		Consumer<SpecialTrackTheme> onPreviewTheme,
+		CustomTrackThemeStore customThemes
+	) {
 		super(Component.literal("NeonMusic — Настройки"));
 		this.controller = controller;
 		this.hudRenderer = hudRenderer;
 		this.parent = parent;
 		this.onSpawnTestLyric = onSpawnTestLyric;
 		this.onPreviewTheme = onPreviewTheme;
+		this.customThemes = customThemes;
 		buildControls();
 	}
 
@@ -163,6 +179,62 @@ public class HudEditorScreen extends Screen {
 			() -> c.hudHighContrast, () -> c.hudHighContrast = !c.hudHighContrast));
 
 		// === TAB 2: 3D LYRICS ===
+		if (customThemes != null) {
+			CustomTrackThemeStore.StudioPreset[] presets = CustomTrackThemeStore.StudioPreset.values();
+			lyricItems.add(new SectionHeader("Студия 3D-тем для текущего трека"));
+			lyricItems.add(new ActionRowSpec(List.of(
+				new ActionBtn("< Шаблон", "Назначить предыдущий готовый 3D-шаблон текущему треку", () -> {
+					studioPresetIdx = (studioPresetIdx - 1 + presets.length) % presets.length;
+					applyStudioPresetToCurrent(presets[studioPresetIdx]);
+				}),
+				new ActionBtn("Сбросить", "Убрать пользовательскую 3D-тему с текущего трека", () -> {
+					var cur = controller.getCurrentTrack();
+					if (cur == null) { hudRenderer.showToast("Включите любой трек", 1800L); return; }
+					customThemes.removeForTrack(cur.id());
+					hudRenderer.showToast("3D-тема трека сброшена", 2200L);
+				}),
+				new ActionBtn("Шаблон >", "Назначить следующий готовый 3D-шаблон текущему треку", () -> {
+					studioPresetIdx = (studioPresetIdx + 1) % presets.length;
+					applyStudioPresetToCurrent(presets[studioPresetIdx]);
+				})
+			)));
+			lyricItems.add(new ToggleSpec("3D-объект трека", "Выбрать 3D-фигуру (C4, алмаз, снежинка, сакура...) для текущего трека",
+				() -> {
+					var e = currentCustomTheme();
+					return e != null ? e.resolvedProp().name() : "Авто";
+				},
+				() -> currentCustomTheme() != null && currentCustomTheme().resolvedProp() != SpecialTrackTheme.PropKind.NONE,
+				() -> mutateCurrentCustomTheme(e -> {
+					var all = SpecialTrackTheme.PropKind.values();
+					var next = all[(e.resolvedProp().ordinal() + 1) % all.length];
+					return new CustomTrackThemeStore.CustomThemeEntry(e.label(), e.animStyle(), next.name(), e.stageEffect(),
+						e.atmosphere(), e.primaryColor(), e.secondaryColor(), e.shockwaveRing(), e.chromaticGlitch());
+				})));
+			lyricItems.add(new ToggleSpec("Атмосфера трека", "Личная погода/частицы вокруг вас для текущего трека",
+				() -> {
+					var e = currentCustomTheme();
+					return e != null ? e.resolvedAtmosphere().label() : "Авто";
+				},
+				() -> currentCustomTheme() != null && currentCustomTheme().resolvedAtmosphere() != CustomTrackThemeStore.Atmosphere.NONE,
+				() -> mutateCurrentCustomTheme(e -> {
+					var next = e.resolvedAtmosphere().next();
+					return new CustomTrackThemeStore.CustomThemeEntry(e.label(), e.animStyle(), e.propKind(), e.stageEffect(),
+						next.name(), e.primaryColor(), e.secondaryColor(), e.shockwaveRing(), e.chromaticGlitch());
+				})));
+			lyricItems.add(new ToggleSpec("Свет сцены трека", "3D-лазеры, луч маяка, столб эквалайзера или кольца для трека",
+				() -> {
+					var e = currentCustomTheme();
+					return e != null ? e.resolvedStage().name() : "Авто";
+				},
+				() -> currentCustomTheme() != null && currentCustomTheme().resolvedStage() != SpecialTrackTheme.StageEffect.NONE,
+				() -> mutateCurrentCustomTheme(e -> {
+					var all = SpecialTrackTheme.StageEffect.values();
+					var next = all[(e.resolvedStage().ordinal() + 1) % all.length];
+					return new CustomTrackThemeStore.CustomThemeEntry(e.label(), e.animStyle(), e.propKind(), next.name(),
+						e.atmosphere(), e.primaryColor(), e.secondaryColor(), e.shockwaveRing(), e.chromaticGlitch());
+				})));
+		}
+
 		if (onPreviewTheme != null) {
 			List<SpecialTrackTheme> specials = SpecialTrackTheme.allSpecial();
 			lyricItems.add(new SectionHeader("Превью всех 23 спец-анимаций"));
@@ -280,11 +352,11 @@ public class HudEditorScreen extends Screen {
 		audioItems.add(new SectionHeader("Профиль настроек (без токена)"));
 		audioItems.add(new ActionRowSpec(List.of(
 			new ActionBtn("Экспорт JSON", "Скопировать настройки HUD и 3D в буфер (токен не включается!)", () -> {
-				Minecraft.getInstance().keyboardHandler.setClipboard(c.exportStyleProfileJson());
+				McCompat.setClipboard(c.exportStyleProfileJson());
 				hudRenderer.showToast("Профиль настроек скопирован в буфер!", 2600L);
 			}),
 			new ActionBtn("Импорт JSON", "Применить скопированный профиль из буфера (аккаунт сохранится)", () -> {
-				String clip = Minecraft.getInstance().keyboardHandler.getClipboard();
+				String clip = McCompat.getClipboard();
 				boolean ok = c.importStyleProfileJson(clip);
 				if (ok) {
 					controller.setBassBoost(c.bassBoost);
@@ -304,6 +376,41 @@ public class HudEditorScreen extends Screen {
 				c.save();
 				hudRenderer.showToast("Настройки 3D-текста сброшены", 2200L);
 			}));
+	}
+
+	private CustomTrackThemeStore.CustomThemeEntry currentCustomTheme() {
+		if (customThemes == null) return null;
+		return customThemes.getForTrack(controller.getCurrentTrack());
+	}
+
+	private void applyStudioPresetToCurrent(CustomTrackThemeStore.StudioPreset preset) {
+		var cur = controller.getCurrentTrack();
+		if (cur == null) {
+			hudRenderer.showToast("Включите любой трек, чтобы применить 3D-шаблон", 2400L);
+			return;
+		}
+		customThemes.putForTrack(cur.id(), preset.toEntry());
+		hudRenderer.showToast("«" + cur.title() + "» → " + preset.label(), 2800L);
+		if (onSpawnTestLyric != null) onSpawnTestLyric.run();
+	}
+
+	private void mutateCurrentCustomTheme(java.util.function.UnaryOperator<CustomTrackThemeStore.CustomThemeEntry> mutator) {
+		var cur = controller.getCurrentTrack();
+		if (cur == null || customThemes == null) {
+			hudRenderer.showToast("Включите любой трек для настройки студии", 2200L);
+			return;
+		}
+		CustomTrackThemeStore.CustomThemeEntry base = customThemes.getForTrack(cur);
+		if (base == null) {
+			base = new CustomTrackThemeStore.CustomThemeEntry("Кастом",
+				SpecialTrackTheme.AnimStyle.STANDARD.name(),
+				SpecialTrackTheme.PropKind.NONE.name(),
+				SpecialTrackTheme.StageEffect.NONE.name(),
+				CustomTrackThemeStore.Atmosphere.NONE.name(),
+				0, 0, true, false);
+		}
+		customThemes.putForTrack(cur.id(), mutator.apply(base));
+		if (onSpawnTestLyric != null) onSpawnTestLyric.run();
 	}
 
 	private void snapCorner(float xp, float yp) {
@@ -724,7 +831,7 @@ public class HudEditorScreen extends Screen {
 	@Override
 	public void onClose() {
 		controller.config().save();
-		Minecraft.getInstance().gui.setScreen(parent);
+		McCompat.setScreen(parent);
 	}
 
 	@Override

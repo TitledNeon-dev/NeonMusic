@@ -36,6 +36,7 @@ public class WorldLyricsManager {
 
 	private final MusicPlayerController controller;
 	private final CoverTextureManager covers;
+	private final CustomTrackThemeStore customThemes;
 	private final List<WorldLyricParticle> activeParticles = new CopyOnWriteArrayList<>();
 
 	// Sync cursor
@@ -74,8 +75,31 @@ public class WorldLyricsManager {
 	private double smoothedVertSpeed = 0.0;
 
 	public WorldLyricsManager(MusicPlayerController controller, CoverTextureManager covers) {
+		this(controller, covers, null);
+	}
+
+	public WorldLyricsManager(MusicPlayerController controller, CoverTextureManager covers, CustomTrackThemeStore customThemes) {
 		this.controller = controller;
 		this.covers = covers;
+		this.customThemes = customThemes;
+	}
+
+	public CustomTrackThemeStore getCustomThemes() {
+		return customThemes;
+	}
+
+	public CustomTrackThemeStore.CustomThemeEntry getActiveCustomTheme() {
+		if (!controller.config().lyrics3dSpecialAnimations || customThemes == null) {
+			return null;
+		}
+		if (previewTheme != SpecialTrackTheme.NONE && System.currentTimeMillis() < previewThemeUntilMs) {
+			return null;
+		}
+		TrackInfo t = controller.getCurrentTrack();
+		if (t == null || !controller.audio().isPlaying() || !t.id().equals(controller.audio().getPlayingTrackId())) {
+			return null;
+		}
+		return customThemes.getForTrack(t);
 	}
 
 	public List<WorldLyricParticle> getActiveParticles() {
@@ -224,11 +248,16 @@ public class WorldLyricsManager {
 			}
 		}
 
-		// Client-only world atmosphere (personal snow for Let It Snow, embers for Rust, sparks for Nirvana)
+		// Client-only world atmosphere (custom studio theme takes priority, else built-in special theme)
 		if (controller.config().lyrics3dAtmosphericEffects) {
-			SpecialTrackTheme theme = getActiveTheme();
-			if (theme != SpecialTrackTheme.NONE) {
-				theme.tickWorldAtmosphere(mc.level, curPos, controller.audio().getBeatEnergy(), chorusIntenseNow);
+			CustomTrackThemeStore.CustomThemeEntry custom = getActiveCustomTheme();
+			if (custom != null) {
+				custom.resolvedAtmosphere().tick(mc.level, curPos, controller.audio().getBeatEnergy(), chorusIntenseNow);
+			} else {
+				SpecialTrackTheme theme = getActiveTheme();
+				if (theme != SpecialTrackTheme.NONE) {
+					theme.tickWorldAtmosphere(mc.level, curPos, controller.audio().getBeatEnergy(), chorusIntenseNow);
+				}
 			}
 		}
 	}
@@ -256,17 +285,21 @@ public class WorldLyricsManager {
 			onTrackChanged(track);
 		}
 
-		SpecialTrackTheme activeSpecial = cfg.lyrics3dSpecialAnimations ? SpecialTrackTheme.detect(track) : SpecialTrackTheme.NONE;
+		CustomTrackThemeStore.CustomThemeEntry activeCustom = (cfg.lyrics3dSpecialAnimations && customThemes != null)
+			? customThemes.getForTrack(track) : null;
+		SpecialTrackTheme activeSpecial = (activeCustom == null && cfg.lyrics3dSpecialAnimations)
+			? SpecialTrackTheme.detect(track) : SpecialTrackTheme.NONE;
 		float beatNow = audio.getBeatEnergy();
 
-		// Instrumental / zero-lyrics beat-reactive 3D visual prop burst for special tracks!
+		// Instrumental / zero-lyrics beat-reactive 3D visual prop burst for special or custom-studio tracks!
 		boolean noSyncedLyrics = (lyrics == null || lyrics.isEmpty() || (!lyrics.synced() && !cfg.lyrics3dIncludeUnsynced));
-		if (activeSpecial != SpecialTrackTheme.NONE
+		if ((activeSpecial != SpecialTrackTheme.NONE || activeCustom != null)
 			&& (noSyncedLyrics || nowMs - lastLyricSpawnMs > 3600L)
 			&& beatNow > 0.50f
 			&& nowMs - lastBeatPropSpawnMs > 1450L) {
 			lastBeatPropSpawnMs = nowMs;
-			String sampleHint = activeSpecial.previewLines().isEmpty() ? "" : activeSpecial.previewLines().get(spawnSequence % activeSpecial.previewLines().size());
+			String sampleHint = (activeSpecial != SpecialTrackTheme.NONE && !activeSpecial.previewLines().isEmpty())
+				? activeSpecial.previewLines().get(spawnSequence % activeSpecial.previewLines().size()) : "";
 			String coverUrl0 = track.coverUrl(200);
 			spawnChoreographed(mc.level, mc.player, List.of(), sampleHint, 0, 1,
 				covers.getAccentColor(coverUrl0), covers.getSecondaryColor(coverUrl0),
@@ -461,15 +494,20 @@ public class WorldLyricsManager {
 
 		Vec3 slideOffset = new Vec3(0.0, -0.32, 0.0).add(forward.scale(0.35));
 
-		// Resolve colors & special animation metadata
+		// Resolve colors & special / custom-studio animation metadata
 		String joined = String.join(" ", lines);
-		SpecialTrackTheme.WordStyling themeStyle = theme.styleForWord(
-			joined, fullLineText, seq, controller.audio().getBeatEnergy(), isAccent
-		);
+		TrackInfo curTrack = controller.getCurrentTrack();
+		CustomTrackThemeStore.CustomThemeEntry customEntry = (theme == SpecialTrackTheme.NONE && cfg.lyrics3dSpecialAnimations && customThemes != null)
+			? customThemes.getForTrack(curTrack) : null;
+		boolean usingCustom = (customEntry != null);
+
+		SpecialTrackTheme.WordStyling themeStyle = usingCustom
+			? customEntry.toWordStyling(primary, secondary, controller.audio().getBeatEnergy(), isAccent)
+			: theme.styleForWord(joined, fullLineText, seq, controller.audio().getBeatEnergy(), isAccent);
 
 		int pCol, sCol, faceOverride;
 		float finalScale;
-		if (theme != SpecialTrackTheme.NONE) {
+		if (usingCustom || theme != SpecialTrackTheme.NONE) {
 			pCol = themeStyle.primaryColor();
 			sCol = themeStyle.secondaryColor();
 			faceOverride = themeStyle.faceColor();
@@ -482,7 +520,7 @@ public class WorldLyricsManager {
 			finalScale = extraScale;
 		}
 
-		SpecialTrackTheme.AnimStyle resolvedAnim = (theme != SpecialTrackTheme.NONE)
+		SpecialTrackTheme.AnimStyle resolvedAnim = (usingCustom || theme != SpecialTrackTheme.NONE)
 			? themeStyle.animStyle()
 			: switch (cfg.lyrics3dDefaultPhysics) {
 				case HEAVY_SLAM -> SpecialTrackTheme.AnimStyle.RUST_SLAM;

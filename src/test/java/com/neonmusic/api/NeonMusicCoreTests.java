@@ -331,4 +331,47 @@ class NeonMusicCoreTests {
 		assertFalse(wrapped.get(0).isBlank());
 		assertFalse(wrapped.get(1).isBlank());
 	}
+
+	@Test
+	void persistsCustomTrackThemesAndAppliesStudioPresets(@TempDir Path tempDir) {
+		var store = new com.neonmusic.lyrics.CustomTrackThemeStore(tempDir);
+		TrackInfo t = new TrackInfo("987654:123", "123", "Test Track", List.of("Artist"), "", 180000L, "", true, true, true);
+		assertNull(store.getForTrack(t));
+
+		var preset = com.neonmusic.lyrics.CustomTrackThemeStore.StudioPreset.byKey("cyber");
+		assertNotNull(preset);
+		store.putForTrack(t.id(), preset.toEntry());
+		assertEquals(1, store.size());
+
+		var reloaded = new com.neonmusic.lyrics.CustomTrackThemeStore(tempDir);
+		var found = reloaded.getForTrack(t);
+		assertNotNull(found);
+		assertEquals(SpecialTrackTheme.AnimStyle.GLITCH_PULSE, found.resolvedAnim());
+		assertEquals(SpecialTrackTheme.PropKind.CHROME_SHIELD, found.resolvedProp());
+		assertEquals(SpecialTrackTheme.StageEffect.CLUB_LASERS, found.resolvedStage());
+		assertEquals(com.neonmusic.lyrics.CustomTrackThemeStore.Atmosphere.SPARKS, found.resolvedAtmosphere());
+
+		reloaded.removeForTrack(t.id());
+		assertNull(reloaded.getForTrack(t));
+		assertEquals(0, reloaded.size());
+	}
+
+	@Test
+	void buildsWordStylingAndParsesCustomThemeEnumsSafely() {
+		var malformed = new com.neonmusic.lyrics.CustomTrackThemeStore.CustomThemeEntry(
+			"", "UNKNOWN_ANIM", "UNKNOWN_PROP", "UNKNOWN_STAGE", "UNKNOWN_ATMO",
+			0, 0, true, false
+		);
+		assertEquals(SpecialTrackTheme.AnimStyle.STANDARD, malformed.resolvedAnim());
+		assertEquals(SpecialTrackTheme.PropKind.NONE, malformed.resolvedProp());
+		assertEquals(SpecialTrackTheme.StageEffect.NONE, malformed.resolvedStage());
+		assertEquals(com.neonmusic.lyrics.CustomTrackThemeStore.Atmosphere.NONE, malformed.resolvedAtmosphere());
+		assertEquals("Своя 3D-тема", malformed.displayBadge());
+
+		var styled = malformed.toWordStyling(0xFFFFDB4D, 0xFFFF4663, 0.7f, true);
+		assertEquals(0xFFFFDB4D, styled.primaryColor());
+		assertTrue(styled.shockwaveRing());
+		assertEquals(6, com.neonmusic.lyrics.CustomTrackThemeStore.StudioPreset.values().length);
+		assertEquals(7, com.neonmusic.lyrics.CustomTrackThemeStore.Atmosphere.values().length);
+	}
 }

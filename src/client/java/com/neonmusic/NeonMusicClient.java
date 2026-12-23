@@ -6,9 +6,11 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.neonmusic.api.YandexAuthService;
 import com.neonmusic.audio.MusicPlayerController;
 import com.neonmusic.config.NeonMusicConfig;
+import com.neonmusic.lyrics.CustomTrackThemeStore;
 import com.neonmusic.lyrics.SpecialTrackTheme;
 import com.neonmusic.lyrics.WorldLyricsManager;
 import com.neonmusic.mc.CoverTextureManager;
+import com.neonmusic.mc.compat.McCompat;
 import com.neonmusic.mc.render.MusicHudRenderer;
 import com.neonmusic.mc.render.RetinaUiAssets;
 import com.neonmusic.mc.render.UiRenderHelper;
@@ -24,9 +26,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.loader.api.FabricLoader;
@@ -58,6 +57,7 @@ public class NeonMusicClient implements ClientModInitializer {
 	private YandexAuthService authService;
 	private CoverTextureManager covers;
 	private MusicHudRenderer hudRenderer;
+	private CustomTrackThemeStore customThemes;
 	private WorldLyricsManager lyricsManager;
 	private WorldLyricsRenderer lyricsRenderer;
 
@@ -90,8 +90,10 @@ public class NeonMusicClient implements ClientModInitializer {
 		this.controller = new MusicPlayerController(config);
 		this.covers = new CoverTextureManager(controller.api(), configDir);
 		this.hudRenderer = new MusicHudRenderer(controller, covers);
-		this.lyricsManager = new WorldLyricsManager(controller, covers);
+		this.customThemes = new CustomTrackThemeStore(configDir);
+		this.lyricsManager = new WorldLyricsManager(controller, covers, customThemes);
 		this.hudRenderer.setActiveThemeSupplier(lyricsManager::getActiveTheme);
+		this.hudRenderer.setActiveCustomThemeSupplier(lyricsManager::getActiveCustomTheme);
 		this.lyricsRenderer = new WorldLyricsRenderer(controller, lyricsManager);
 
 		this.authService = new YandexAuthService(
@@ -146,15 +148,11 @@ public class NeonMusicClient implements ClientModInitializer {
 	}
 
 	private void registerHudAndWorldRenderers() {
-		// Customizable Yandex Music HUD overlay
-		HudElementRegistry.attachElementAfter(
-			VanillaHudElements.CHAT,
-			Identifier.fromNamespaceAndPath(MOD_ID, "player_hud"),
-			hudRenderer::renderHudOverlay
-		);
+		// Customizable Yandex Music HUD overlay (via version-isolated McCompat)
+		McCompat.registerHudAfterChat("player_hud", hudRenderer::renderHudOverlay);
 
-		// True 3D Volumetric World-Space Lyrics + 3D Holographic Audio Spectrum Ring (v1.1.0)
-		LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> {
+		// True 3D Volumetric World-Space Lyrics + 3D Holographic Audio Spectrum Ring
+		McCompat.registerWorldSubmitCollector(ctx -> {
 			WorldSpectrumVisualizer.collectSpectrumRing(ctx, controller, covers);
 			lyricsRenderer.collectWorldLyrics(ctx);
 		});
@@ -238,8 +236,7 @@ public class NeonMusicClient implements ClientModInitializer {
 					return 1;
 				}
 				String url = cur.shareUrl();
-				Minecraft mc = Minecraft.getInstance();
-				if (mc != null) mc.keyboardHandler.setClipboard(url);
+				McCompat.setClipboard(url);
 				hudRenderer.showToast("Скопировано: " + cur.title(), 2400L);
 				return 1;
 			}))
@@ -254,6 +251,7 @@ public class NeonMusicClient implements ClientModInitializer {
 				return 1;
 			}))
 			.then(buildPreviewCommandNode())
+			.then(buildThemeStudioCommandNode())
 			.then(ClientCommands.literal("vol")
 				.then(ClientCommands.argument("percent", IntegerArgumentType.integer(0, 100)).executes(ctx -> {
 					int pct = IntegerArgumentType.getInteger(ctx, "percent");
@@ -359,6 +357,46 @@ public class NeonMusicClient implements ClientModInitializer {
 		return node;
 	}
 
+	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildThemeStudioCommandNode() {
+		var node = ClientCommands.literal("theme")
+			.then(ClientCommands.literal("clear").executes(ctx -> {
+				var cur = controller.getCurrentTrack();
+				if (cur == null) { hudRenderer.showToast("Нет активного трека", 1800L); return 1; }
+				customThemes.removeForTrack(cur.id());
+				hudRenderer.showToast("3D-тема трека сброшена", 2200L);
+				return 1;
+			}))
+			.then(ClientCommands.literal("custom")
+				.then(ClientCommands.argument("anim", StringArgumentType.word())
+					.then(ClientCommands.argument("prop", StringArgumentType.word())
+						.then(ClientCommands.argument("atmo", StringArgumentType.word()).executes(ctx -> {
+							var cur = controller.getCurrentTrack();
+							if (cur == null) { hudRenderer.showToast("Нет активного трека", 1800L); return 1; }
+							String anim = StringArgumentType.getString(ctx, "anim").toUpperCase(java.util.Locale.ROOT);
+							String prop = StringArgumentType.getString(ctx, "prop").toUpperCase(java.util.Locale.ROOT);
+							String atmo = StringArgumentType.getString(ctx, "atmo").toUpperCase(java.util.Locale.ROOT);
+							var entry = new CustomTrackThemeStore.CustomThemeEntry(
+								"Кастом", anim, prop, SpecialTrackTheme.StageEffect.NONE.name(), atmo,
+								0, 0, true, false
+							);
+							customThemes.putForTrack(cur.id(), entry);
+							hudRenderer.showToast("Своя 3D-тема сохранена для «" + cur.title() + "»", 2800L);
+							lyricsManager.spawnTestPhrase();
+							return 1;
+						})))));
+		for (CustomTrackThemeStore.StudioPreset preset : CustomTrackThemeStore.StudioPreset.values()) {
+			node.then(ClientCommands.literal(preset.key()).executes(ctx -> {
+				var cur = controller.getCurrentTrack();
+				if (cur == null) { hudRenderer.showToast("Нет активного трека", 1800L); return 1; }
+				customThemes.putForTrack(cur.id(), preset.toEntry());
+				hudRenderer.showToast("«" + cur.title() + "» → " + preset.label(), 2800L);
+				lyricsManager.spawnTestPhrase();
+				return 1;
+			}));
+		}
+		return node;
+	}
+
 	private void registerLifecycleHooks() {
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			lyricsManager.clear();
@@ -434,7 +472,7 @@ public class NeonMusicClient implements ClientModInitializer {
 			// Silence vanilla Minecraft background music while Yandex Music is playing
 			if (config.duckMinecraftMusic && controller.audio().isPlaying()) {
 				if (vanillaMusicDuckCooldown <= 0) {
-					mc.getMusicManager().stopPlaying();
+					McCompat.stopVanillaMusic();
 					vanillaMusicDuckCooldown = 40;
 				} else {
 					vanillaMusicDuckCooldown--;
@@ -495,8 +533,12 @@ public class NeonMusicClient implements ClientModInitializer {
 				.withClickEvent(new ClickEvent.RunCommand("/neonmusic hud"))
 				.withHoverEvent(new HoverEvent.ShowText(Component.literal("Настроить размер и положение плеера"))));
 
-		mc.player.sendSystemMessage(header.append(desc).append(webLink).append(inGameBtn).append(hudBtn));
+		McCompat.sendClientChat(header.append(desc).append(webLink).append(inGameBtn).append(hudBtn));
 		hudRenderer.showToast("Войдите в Яндекс Музыку — ссылка в чате или нажмите [M]", 6500L);
+	}
+
+	public CustomTrackThemeStore getCustomThemes() {
+		return customThemes;
 	}
 
 	public void openMainUi() {
@@ -504,9 +546,9 @@ public class NeonMusicClient implements ClientModInitializer {
 		if (mc == null) return;
 		mc.execute(() -> {
 			if (!controller.isLoggedIn() && !controller.api().hasToken()) {
-				mc.gui.setScreen(new YandexLoginScreen(controller, authService, covers, hudRenderer, lyricsManager::spawnTestPhrase));
+				McCompat.setScreen(new YandexLoginScreen(controller, authService, covers, hudRenderer, lyricsManager::spawnTestPhrase));
 			} else {
-				mc.gui.setScreen(new MusicBrowserScreen(controller, authService, covers, hudRenderer, lyricsManager::spawnTestPhrase));
+				McCompat.setScreen(new MusicBrowserScreen(controller, authService, covers, hudRenderer, lyricsManager::spawnTestPhrase));
 			}
 		});
 	}
@@ -514,7 +556,7 @@ public class NeonMusicClient implements ClientModInitializer {
 	public void openLoginScreen() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc == null) return;
-		mc.execute(() -> mc.gui.setScreen(new YandexLoginScreen(controller, authService, covers, hudRenderer, lyricsManager::spawnTestPhrase)));
+		mc.execute(() -> McCompat.setScreen(new YandexLoginScreen(controller, authService, covers, hudRenderer, lyricsManager::spawnTestPhrase)));
 	}
 
 	private void adjustVolumeStep(float delta) {
@@ -533,7 +575,7 @@ public class NeonMusicClient implements ClientModInitializer {
 	public void openHudEditor() {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc == null) return;
-		mc.execute(() -> mc.gui.setScreen(new HudEditorScreen(controller, hudRenderer, mc.gui.screen(),
-			lyricsManager::spawnTestPhrase, lyricsManager::spawnThemePreview)));
+		mc.execute(() -> McCompat.setScreen(new HudEditorScreen(controller, hudRenderer, McCompat.currentScreen(),
+			lyricsManager::spawnTestPhrase, lyricsManager::spawnThemePreview, customThemes)));
 	}
 }
