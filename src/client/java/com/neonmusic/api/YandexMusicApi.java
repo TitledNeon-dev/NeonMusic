@@ -209,6 +209,14 @@ public class YandexMusicApi {
 		return result != null;
 	}
 
+	public boolean dislikeTrack(String trackId) throws IOException, InterruptedException {
+		long uid = requireUid();
+		String cleanId = stripAlbumId(trackId);
+		Map<String, String> form = Map.of("track-ids", cleanId);
+		JsonElement result = postFormResult("/users/" + uid + "/dislikes/tracks/add-multiple", form);
+		return result != null;
+	}
+
 	// ==================== Playlists ====================
 
 	public List<PlaylistInfo> getUserPlaylists() throws IOException, InterruptedException {

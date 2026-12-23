@@ -467,9 +467,51 @@ public class MusicPlayerController {
 	}
 
 	public void nextTrack() {
+		advanceToNextTrack(true);
+	}
+
+	/**
+	 * Trains Yandex Music's My Wave (Rotor) recommendation engine with a dislike signal
+	 * and immediately transitions to the next track without emitting a duplicate skip event.
+	 */
+	public void dislikeCurrentWaveTrack() {
+		if (!isLoggedIn()) {
+			notifyToast("Сначала войдите в Яндекс Музыку");
+			return;
+		}
+		TrackInfo prev = currentTrack;
+		if (prev == null) {
+			notifyToast("Нет активного трека");
+			return;
+		}
+		double playedSec = audio.getPositionMs() / 1000.0;
+		String cleanId = YandexMusicApi.stripAlbumId(prev.id());
+		likedTrackIds.remove(cleanId);
+		likedTracks.removeIf(x -> YandexMusicApi.stripAlbumId(x.id()).equals(cleanId));
+
+		boolean inWave = waveMode;
+		String st = waveStation;
+		String sid = waveSessionId;
+		String bid = waveBatchId;
+		executor.execute(() -> {
+			if (inWave) {
+				api.sendRotorFeedback(st, sid, "dislike", bid, prev.compositeId(), playedSec);
+			}
+			try {
+				api.dislikeTrack(cleanId);
+			} catch (Exception ignored) {
+			}
+		});
+		notifyToast(inWave
+			? "Дизлайк — «Моя волна» учтёт вкус"
+			: "Дизлайк отправлен: " + prev.title());
+		advanceToNextTrack(false);
+	}
+
+	private void advanceToNextTrack(boolean sendSkipFeedback) {
 		TrackInfo prev = currentTrack;
 		double playedSec = audio.getPositionMs() / 1000.0;
-		if (waveMode && prev != null) {
+		if (sendSkipFeedback && waveMode && prev != null) {
 			executor.execute(() -> api.sendRotorFeedback(waveStation, waveSessionId, "skip", waveBatchId, prev.compositeId(), playedSec));
 		}
 
@@ -627,12 +669,24 @@ public class MusicPlayerController {
 			likedTrackIds.add(cleanId);
 			likedTracks.add(0, track);
 		}
+		boolean isActiveInWave = waveMode && currentTrack != null
+			&& YandexMusicApi.stripAlbumId(currentTrack.id()).equals(cleanId);
+		double playedSec = isActiveInWave ? audio.getPositionMs() / 1000.0 : 0.0;
+		String st = waveStation;
+		String sid = waveSessionId;
+		String bid = waveBatchId;
 		executor.execute(() -> {
 			try {
 				if (wasLiked) {
 					api.unlikeTrack(cleanId);
+					if (isActiveInWave) {
+						api.sendRotorFeedback(st, sid, "unlike", bid, track.compositeId(), playedSec);
+					}
 				} else {
 					api.likeTrack(cleanId);
+					if (isActiveInWave) {
+						api.sendRotorFeedback(st, sid, "like", bid, track.compositeId(), playedSec);
+					}
 				}
 			} catch (Exception e) {
 				notifyToast("Не удалось обновить лайк");

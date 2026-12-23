@@ -227,6 +227,10 @@ public class NeonMusicClient implements ClientModInitializer {
 				hudRenderer.showToast("Лайк обновлён", 1800L);
 				return 1;
 			}))
+			.then(ClientCommands.literal("dislike").executes(ctx -> {
+				controller.dislikeCurrentWaveTrack();
+				return 1;
+			}))
 			.then(ClientCommands.literal("share").executes(ctx -> {
 				var cur = controller.getCurrentTrack();
 				if (cur == null) {

@@ -633,12 +633,23 @@ public class MusicBrowserScreen extends Screen {
 		RetinaUiAssets.drawIcon(g, wavePlaying ? RetinaUiAssets.Icon.PAUSE : RetinaUiAssets.Icon.PLAY,
 			playX + (wavePlaying ? 10 : 12), playY + 10, 16, 0xFF111114);
 
+		boolean waveActiveTrack = controller.isWaveMode() && controller.getCurrentTrack() != null;
+		int disW = 66, disH = 22;
+		int disX = bx + bw - disW - 14;
+		int disY = by + (bh - disH) / 2;
+		boolean disHover = waveActiveTrack && mx >= disX && mx <= disX + disW && my >= disY && my <= disY + disH;
+
 		g.text(this.font, UiRenderHelper.uiText("Моя волна", UiRenderHelper.YM_TEXT), playX + 48, by + 26, UiRenderHelper.YM_TEXT, false);
 		String sub = controller.isWaveMode()
 			? "Играет поток: " + controller.getCurrentContextName()
 			: "Бесконечный поток музыки под ваш вкус";
-		g.text(this.font, UiRenderHelper.fitUiText(this.font, sub, bw - 82, UiRenderHelper.YM_TEXT_MUTED),
+		g.text(this.font, UiRenderHelper.fitUiText(this.font, sub, bw - (waveActiveTrack ? 162 : 82), UiRenderHelper.YM_TEXT_MUTED),
 			playX + 48, by + 42, UiRenderHelper.YM_TEXT_MUTED, false);
+
+		if (waveActiveTrack) {
+			UiRenderHelper.drawModernButton(g, this.font, disX, disY, disW, disH, 11,
+				"× Не моё", 0x991C1C24, 0xCCFF4663, disHover ? 0xFFFFFFFF : UiRenderHelper.YM_TEXT_MUTED, disHover);
+		}
 
 		int chipX = bx;
 		int chipY = by + bh + 9;
@@ -901,8 +912,8 @@ public class MusicBrowserScreen extends Screen {
 			{"ПКМ по треку", "Добавить трек «Играть следующим»"},
 			{"Чат [T] + HUD", "Кнопки на плеере + колёсико громкости"},
 			{"/nm play <текст>", "Найти и сразу включить трек из чата"},
-			{"/nm radio", "Запустить «Волну по текущему треку»"},
-			{"/nm preview <тема>", "Превью любой из 23 кастомных 3D-тем"}
+			{"/nm radio / dislike", "Волна по треку / обучить Волну (дизлайк)"},
+			{"/nm sleep <мин>", "Таймер сна с плавным 10-сек затуханием"}
 		};
 		int ry = my0 + 34;
 		for (String[] r : rows) {
@@ -1076,6 +1087,15 @@ public class MusicBrowserScreen extends Screen {
 		// 6. My Wave Hero & Vibes
 		if (activeTab == Tab.MY_WAVE && controller.isLoggedIn()) {
 			int bx = contentX + 14, by = contentY + 34, bw = contentW - 28, bh = 84;
+			if (controller.isWaveMode() && controller.getCurrentTrack() != null) {
+				int disW = 66, disH = 22;
+				int disX = bx + bw - disW - 14;
+				int disY = by + (bh - disH) / 2;
+				if (mx >= disX && mx <= disX + disW && my >= disY && my <= disY + disH) {
+					controller.dislikeCurrentWaveTrack();
+					return true;
+				}
+			}
 			if (mx >= bx && mx <= bx + bw && my >= by && my <= by + bh) {
 				if (controller.isWaveMode() && controller.getCurrentTrack() != null) {
 					controller.togglePlayPause();
