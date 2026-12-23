@@ -52,6 +52,20 @@ public class MusicBrowserScreen extends Screen {
 		}
 	}
 
+	private enum LikedSort {
+		NEWEST("Новые"),
+		SPECIAL_FIRST("3D-темы"),
+		TITLE_AZ("А–Я"),
+		SHORT_FIRST("Короткие");
+
+		final String label;
+		LikedSort(String label) { this.label = label; }
+		LikedSort next() {
+			LikedSort[] v = values();
+			return v[(ordinal() + 1) % v.length];
+		}
+	}
+
 	private record WaveVibe(String station, String label, int color) {}
 
 	private static final List<WaveVibe> WAVE_VIBES = List.of(
@@ -75,6 +89,7 @@ public class MusicBrowserScreen extends Screen {
 	private final Runnable onSpawnTestLyric;
 
 	private Tab activeTab = Tab.MY_WAVE;
+	private LikedSort likedSort = LikedSort.NEWEST;
 	private PlaylistInfo openedPlaylist = null;
 	private boolean loadingPlaylist = false;
 	private List<TrackInfo> searchResults = List.of();
@@ -157,10 +172,14 @@ public class MusicBrowserScreen extends Screen {
 		if (Math.abs(targetScrollOffset - scrollOffset) < 0.25) scrollOffset = targetScrollOffset;
 
 		if (searchBox != null) {
-			searchBox.setVisible(activeTab == Tab.SEARCH);
+			boolean showBox = (activeTab == Tab.SEARCH || activeTab == Tab.LIKED);
+			searchBox.setVisible(showBox);
 			searchBox.setX(contentX + 34);
 			searchBox.setY(contentY + 41);
-			searchBox.setWidth(Math.max(110, contentW - 114));
+			searchBox.setWidth(activeTab == Tab.LIKED ? Math.max(110, contentW - 56) : Math.max(110, contentW - 114));
+			searchBox.setHint(UiRenderHelper.uiText(
+				activeTab == Tab.LIKED ? "Быстрый фильтр по «Мне нравится»..." : "Трек, исполнитель или альбом...",
+				UiRenderHelper.YM_TEXT_DIM));
 		}
 
 		g.fill(0, 0, this.width, this.height, 0x99060609);
@@ -275,6 +294,18 @@ public class MusicBrowserScreen extends Screen {
 			boolean clrH = mx >= clrX && mx <= clrX + 56 && my >= contentY + 10 && my <= contentY + 27;
 			UiRenderHelper.drawModernButton(g, this.font, clrX, contentY + 10, 56, 17, 8,
 				"Очистить", 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_TEXT_MUTED, clrH);
+		} else if (activeTab == Tab.LIKED) {
+			int srtX = contentX + contentW - 102;
+			boolean srtH = mx >= srtX && mx <= srtX + 66 && my >= contentY + 10 && my <= contentY + 27;
+			UiRenderHelper.drawModernButton(g, this.font, srtX, contentY + 10, 66, 17, 8,
+				likedSort.label, 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_YELLOW, srtH);
+
+			int refX = contentX + contentW - 32;
+			int refY = contentY + 10;
+			boolean refHover = mx >= refX && mx <= refX + 20 && my >= refY && my <= refY + 20;
+			if (refHover) RetinaUiAssets.drawCircle(g, refX, refY, 20, 0xFF1F1F26);
+			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.REFRESH, refX + 5, refY + 5, 10,
+				controller.isLibraryLoading() ? UiRenderHelper.YM_YELLOW : (refHover ? UiRenderHelper.YM_TEXT : UiRenderHelper.YM_TEXT_MUTED));
 		} else {
 			int refX = contentX + contentW - 32;
 			int refY = contentY + 10;
@@ -329,6 +360,14 @@ public class MusicBrowserScreen extends Screen {
 			// Search history & quick-starter chips row
 			renderSearchChips(g, sBoxX, sBoxY + 27, contentW - 28, mx, my);
 			listTop = contentY + 86;
+		} else if (activeTab == Tab.LIKED) {
+			int sBoxX = contentX + 14;
+			int sBoxY = contentY + 34;
+			int sBoxW = contentW - 28;
+			RetinaUiAssets.drawSmoothRoundedRect(g, sBoxX, sBoxY, sBoxW, 22, 11, 0xFF18181E);
+			RetinaUiAssets.drawSmoothRoundedBorder(g, sBoxX, sBoxY, sBoxW, 22, 11, 0x1CFFFFFF);
+			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.SEARCH, sBoxX + 7, sBoxY + 6, 10, UiRenderHelper.YM_TEXT_MUTED);
+			listTop = contentY + 62;
 		}
 
 		int listBottom = barY - 6;
@@ -767,7 +806,7 @@ public class MusicBrowserScreen extends Screen {
 
 		// Right-click on any track row -> Play Next in queue!
 		if (event.isRightMouse()) {
-			int listTop = activeTab == Tab.MY_WAVE ? contentY + 150 : (activeTab == Tab.SEARCH ? contentY + 86 : contentY + 36);
+			int listTop = activeTab == Tab.MY_WAVE ? contentY + 150 : (activeTab == Tab.SEARCH ? contentY + 86 : (activeTab == Tab.LIKED ? contentY + 62 : contentY + 36));
 			int listBottom = barY - 6;
 			if (activeTab != Tab.LYRICS && !(activeTab == Tab.PLAYLISTS && openedPlaylist == null)
 				&& mx >= contentX + 12 && mx <= contentX + contentW - 14 && my >= listTop && my <= listBottom) {
@@ -824,6 +863,19 @@ public class MusicBrowserScreen extends Screen {
 			if (mx >= clrX && mx <= clrX + 56 && my >= contentY + 10 && my <= contentY + 27) {
 				controller.clearRecentHistory();
 				hudRenderer.showToast("История очищена", 1800L);
+				return true;
+			}
+		} else if (activeTab == Tab.LIKED) {
+			int srtX = contentX + contentW - 102;
+			if (mx >= srtX && mx <= srtX + 66 && my >= contentY + 10 && my <= contentY + 27) {
+				likedSort = likedSort.next();
+				scrollOffset = targetScrollOffset = 0.0;
+				return true;
+			}
+			int refX = contentX + contentW - 32;
+			int refY = contentY + 10;
+			if (mx >= refX && mx <= refX + 20 && my >= refY && my <= refY + 20) {
+				controller.refreshLibraryAsync();
 				return true;
 			}
 		} else {
@@ -925,6 +977,13 @@ public class MusicBrowserScreen extends Screen {
 					cx += cw + 5;
 				}
 			}
+		} else if (activeTab == Tab.LIKED) {
+			int sBoxX = contentX + 14, sBoxY = contentY + 34, sBoxW = contentW - 28;
+			if (mx >= sBoxX && mx <= sBoxX + sBoxW && my >= sBoxY && my <= sBoxY + 22 && searchBox != null) {
+				this.setFocused(searchBox);
+				searchBox.setFocused(true);
+				return true;
+			}
 		}
 
 		// 8. Bottom player deck interactions
@@ -978,7 +1037,7 @@ public class MusicBrowserScreen extends Screen {
 		}
 
 		// 9. List items
-		int listTop = activeTab == Tab.MY_WAVE ? contentY + 150 : (activeTab == Tab.SEARCH ? contentY + 86 : contentY + 36);
+		int listTop = activeTab == Tab.MY_WAVE ? contentY + 150 : (activeTab == Tab.SEARCH ? contentY + 86 : (activeTab == Tab.LIKED ? contentY + 62 : contentY + 36));
 		int listBottom = barY - 6;
 		if (activeTab != Tab.LYRICS && mx >= contentX + 12 && mx <= contentX + contentW - 14 && my >= listTop && my <= listBottom) {
 			if (activeTab == Tab.PLAYLISTS && openedPlaylist == null) {
@@ -1041,12 +1100,17 @@ public class MusicBrowserScreen extends Screen {
 	}
 
 	private void switchTab(Tab tab) {
+		Tab prev = activeTab;
 		activeTab = tab;
 		openedPlaylist = null;
 		scrollOffset = targetScrollOffset = 0.0;
 		manualLyricsScrollUntilMs = 0L;
 		if (searchBox != null) {
-			searchBox.setVisible(tab == Tab.SEARCH);
+			if (prev != tab && (tab == Tab.LIKED || tab == Tab.SEARCH)) {
+				searchBox.setValue(tab == Tab.SEARCH ? lastSearchQuery : "");
+			}
+			boolean showBox = (tab == Tab.SEARCH || tab == Tab.LIKED);
+			searchBox.setVisible(showBox);
 			searchBox.setFocused(tab == Tab.SEARCH);
 			if (tab == Tab.SEARCH) this.setFocused(searchBox);
 		}
@@ -1080,12 +1144,13 @@ public class MusicBrowserScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
-		boolean searchFocused = (activeTab == Tab.SEARCH && searchBox != null && searchBox.isFocused());
-		if (searchFocused) {
-			if (event.isConfirmation() || event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
+		boolean boxFocused = ((activeTab == Tab.SEARCH || activeTab == Tab.LIKED) && searchBox != null && searchBox.isFocused());
+		if (boxFocused) {
+			if (activeTab == Tab.SEARCH && (event.isConfirmation() || event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
 				triggerSearch();
 				return true;
 			}
+			return super.keyPressed(event);
 		} else {
 			if (event.key() == InputConstants.KEY_SPACE) {
 				controller.togglePlayPause();
@@ -1129,12 +1194,33 @@ public class MusicBrowserScreen extends Screen {
 	private List<TrackInfo> getVisibleTrackList() {
 		return switch (activeTab) {
 			case MY_WAVE, QUEUE -> controller.getQueueSnapshot();
-			case LIKED -> controller.getLikedTracks();
+			case LIKED -> getFilteredAndSortedLiked();
 			case PLAYLISTS -> openedPlaylist != null ? openedPlaylist.tracks() : List.of();
 			case CHART -> controller.getChartTracks();
 			case SEARCH -> searchResults;
 			case RECENT -> controller.getRecentTracks();
 			case LYRICS -> List.of();
+		};
+	}
+
+	private List<TrackInfo> getFilteredAndSortedLiked() {
+		List<TrackInfo> raw = controller.getLikedTracks();
+		String filter = (searchBox != null && activeTab == Tab.LIKED) ? searchBox.getValue().trim().toLowerCase(java.util.Locale.ROOT) : "";
+		java.util.stream.Stream<TrackInfo> stream = raw.stream();
+		if (!filter.isEmpty()) {
+			stream = stream.filter(t ->
+				t.title().toLowerCase(java.util.Locale.ROOT).contains(filter)
+					|| t.artistsDisplay().toLowerCase(java.util.Locale.ROOT).contains(filter));
+		}
+		return switch (likedSort) {
+			case NEWEST -> stream.toList();
+			case SPECIAL_FIRST -> stream.sorted((a, b) -> {
+				boolean sa = SpecialTrackTheme.detect(a) != SpecialTrackTheme.NONE;
+				boolean sb = SpecialTrackTheme.detect(b) != SpecialTrackTheme.NONE;
+				return Boolean.compare(sb, sa);
+			}).toList();
+			case TITLE_AZ -> stream.sorted(java.util.Comparator.comparing(t -> t.title().toLowerCase(java.util.Locale.ROOT))).toList();
+			case SHORT_FIRST -> stream.sorted(java.util.Comparator.comparingLong(TrackInfo::durationMs)).toList();
 		};
 	}
 
