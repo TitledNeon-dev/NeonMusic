@@ -26,9 +26,12 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -151,6 +154,17 @@ public class NeonMusicClient implements ClientModInitializer {
 
 		// True 3D Volumetric World-Space Lyrics
 		LevelRenderEvents.COLLECT_SUBMITS.register(lyricsRenderer::collectWorldLyrics);
+
+		// Interactive HUD hover controls + mouse-wheel volume when Chat (T) is open!
+		ScreenEvents.AFTER_INIT.register((client, screen, sw, sh) -> {
+			if (screen instanceof ChatScreen) {
+				ScreenEvents.afterExtract(screen).register((s, g) -> hudRenderer.renderInteractiveChatControls(g));
+				ScreenMouseEvents.allowMouseClick(screen).register((s, ev) ->
+					!hudRenderer.handleChatHudClick(ev, s.width, s.height, this::openMainUi));
+				ScreenMouseEvents.allowMouseScroll(screen).register((s, mx, my, sx, sy) ->
+					!hudRenderer.handleChatHudScroll(mx, my, sy, s.width, s.height));
+			}
+		});
 	}
 
 	private void registerCommands() {

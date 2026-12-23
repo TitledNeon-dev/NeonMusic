@@ -614,4 +614,80 @@ public class MusicHudRenderer {
 		RetinaUiAssets.drawCircle(g, x + 9, y + 8, 8, UiRenderHelper.withAlpha(UiRenderHelper.YM_YELLOW, alpha));
 		g.text(font, msg, x + 22, y + 8, UiRenderHelper.withAlpha(UiRenderHelper.YM_TEXT, alpha), false);
 	}
+
+	// ==================== Interactive Chat-Open HUD Controls (v1.0.5) ====================
+
+	public void renderInteractiveChatControls(GuiGraphicsExtractor g) {
+		NeonMusicConfig cfg = controller.config();
+		if (!cfg.hudEnabled) return;
+		TrackInfo track = controller.getCurrentTrack();
+		if (track == null && !cfg.hudShowWhenIdle) return;
+
+		HudBounds hb = computeBounds(g.guiWidth(), g.guiHeight());
+		int mx = g.mouseX(), my = g.mouseY();
+		if (!hb.contains(mx, my)) return;
+
+		RetinaUiAssets.ensureInitialized();
+		// Sleek frosted dark hover overlay with 5 centered vector transport controls!
+		RetinaUiAssets.drawSmoothRoundedRect(g, hb.x(), hb.y(), hb.width(), hb.height(), 12, 0xCC0D0D12);
+		RetinaUiAssets.drawSmoothRoundedBorder(g, hb.x(), hb.y(), hb.width(), hb.height(), 12, 0x66FFDB4D);
+
+		int cy = hb.y() + hb.height() / 2;
+		int cx = hb.x() + hb.width() / 2;
+		int step = Math.min(34, Math.max(22, hb.width() / 6));
+		boolean playing = controller.audio().isPlaying();
+		boolean liked = controller.isTrackLiked(track);
+
+		drawMiniBtn(g, cx - step * 2, cy, 18, RetinaUiAssets.Icon.PREV, UiRenderHelper.YM_TEXT, mx, my, false);
+		drawMiniBtn(g, cx - step, cy, 22, playing ? RetinaUiAssets.Icon.PAUSE : RetinaUiAssets.Icon.PLAY, 0xFF111114, mx, my, true);
+		drawMiniBtn(g, cx, cy, 18, RetinaUiAssets.Icon.NEXT, UiRenderHelper.YM_TEXT, mx, my, false);
+		drawMiniBtn(g, cx + step, cy, 18, liked ? RetinaUiAssets.Icon.HEART_FILLED : RetinaUiAssets.Icon.HEART_OUTLINE,
+			liked ? UiRenderHelper.YM_LIKE_RED : UiRenderHelper.YM_TEXT, mx, my, false);
+		drawMiniBtn(g, cx + step * 2, cy, 18, RetinaUiAssets.Icon.SLIDERS, UiRenderHelper.YM_YELLOW, mx, my, false);
+	}
+
+	private static void drawMiniBtn(GuiGraphicsExtractor g, int cx, int cy, int diam, RetinaUiAssets.Icon icon, int iconCol, int mx, int my, boolean yellowFill) {
+		int x = cx - diam / 2, y = cy - diam / 2;
+		boolean hover = mx >= x - 2 && mx <= x + diam + 2 && my >= y - 2 && my <= y + diam + 2;
+		int bg = yellowFill ? (hover ? UiRenderHelper.YM_YELLOW_HOVER : UiRenderHelper.YM_YELLOW) : (hover ? 0x55FFFFFF : 0x26FFFFFF);
+		RetinaUiAssets.drawCircle(g, x, y, diam, bg);
+		int is = Math.max(9, diam / 2);
+		RetinaUiAssets.drawIcon(g, icon, cx - is / 2, cy - is / 2, is, iconCol);
+	}
+
+	public boolean handleChatHudClick(net.minecraft.client.input.MouseButtonEvent event, int screenW, int screenH, Runnable openHubAction) {
+		if (!event.isLeftMouse()) return false;
+		NeonMusicConfig cfg = controller.config();
+		if (!cfg.hudEnabled) return false;
+		HudBounds hb = computeBounds(screenW, screenH);
+		double mx = event.x(), my = event.y();
+		if (!hb.contains(mx, my)) return false;
+
+		int cy = hb.y() + hb.height() / 2;
+		int cx = hb.x() + hb.width() / 2;
+		int step = Math.min(34, Math.max(22, hb.width() / 6));
+		int hitR = Math.max(11, step / 2);
+
+		if (Math.abs(my - cy) <= 18) {
+			if (Math.abs(mx - (cx - step * 2)) <= hitR) { controller.previousTrack(); return true; }
+			if (Math.abs(mx - (cx - step)) <= hitR) { controller.togglePlayPause(); return true; }
+			if (Math.abs(mx - cx) <= hitR) { controller.nextTrack(); return true; }
+			if (Math.abs(mx - (cx + step)) <= hitR) { controller.toggleLikeCurrentTrack(); return true; }
+			if (Math.abs(mx - (cx + step * 2)) <= hitR) { if (openHubAction != null) openHubAction.run(); return true; }
+		}
+		if (openHubAction != null) openHubAction.run();
+		return true;
+	}
+
+	public boolean handleChatHudScroll(double mx, double my, double scrollY, int screenW, int screenH) {
+		if (!controller.config().hudEnabled) return false;
+		HudBounds hb = computeBounds(screenW, screenH);
+		if (!hb.contains(mx, my)) return false;
+		float delta = scrollY > 0 ? 0.05f : -0.05f;
+		float next = Math.max(0.0f, Math.min(1.0f, Math.round((controller.audio().getVolume() + delta) * 20.0f) / 20.0f));
+		controller.setVolume(next);
+		controller.config().save();
+		showVolumeOsd(next);
+		return true;
+	}
 }
