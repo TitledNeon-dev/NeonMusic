@@ -68,9 +68,19 @@ public class WorldLyricsRenderer {
 			double distSq = rel.lengthSqr();
 			if (distSq > 72.0 * 72.0) continue;
 
-			float nearFade = distSq < 0.72 ? (float) Math.max(0.25, Math.sqrt(distSq) / 0.85) : 1.0f;
-			float farFade = distSq > 46.0 * 46.0
-				? (float) Math.max(0.0, 1.0 - (Math.sqrt(distSq) - 46.0) / 26.0)
+			// Smooth cinematic fade-out when flying directly through a word (0.42..1.15 blocks)
+			double dist = Math.sqrt(distSq);
+			float nearFade;
+			if (dist < 0.42) {
+				continue;
+			} else if (dist < 1.15) {
+				float nf = (float) ((dist - 0.42) / 0.73);
+				nearFade = nf * nf * (3.0f - 2.0f * nf);
+			} else {
+				nearFade = 1.0f;
+			}
+			float farFade = dist > 46.0
+				? (float) Math.max(0.0, 1.0 - (dist - 46.0) / 26.0)
 				: 1.0f;
 			float finalAlpha = alpha * nearFade * farFade;
 			if (finalAlpha <= 0.02f) continue;
@@ -210,15 +220,20 @@ public class WorldLyricsRenderer {
 							: UiRenderHelper.lerpColor(0xFFFFFFFF, p.primaryColor, 0.08f);
 					}
 					layerAlpha = alpha;
-					outlineCol = UiRenderHelper.withAlpha(UiRenderHelper.darken(p.primaryColor, 0.35f), alpha * 0.85f);
+					outlineCol = UiRenderHelper.withAlpha(UiRenderHelper.darken(p.primaryColor, 0.24f), alpha * 0.94f);
 				} else {
 					layerRgb = UiRenderHelper.darken(p.secondaryColor, 0.42f);
 					layerAlpha = alpha * 0.96f;
-					outlineCol = UiRenderHelper.withAlpha(0xFF09090D, alpha * 0.75f);
+					outlineCol = UiRenderHelper.withAlpha(0xFF09090D, alpha * 0.82f);
 				}
 			} else if (isBevelRim) {
 				layerRgb = UiRenderHelper.lerpColor(p.primaryColor, 0xFFFFFFFF, 0.32f);
 				layerAlpha = alpha * 0.94f;
+			} else if (layer == 0) {
+				// Crisp dark shadow backplate rim so white/pastel lyrics pop against bright daylight sky & snow!
+				layerRgb = UiRenderHelper.darken(p.secondaryColor, 0.16f);
+				layerAlpha = alpha * 0.88f;
+				outlineCol = UiRenderHelper.withAlpha(0xFF07070B, alpha * 0.78f);
 			} else {
 				float depthShade = 0.20f + 0.72f * t;
 				int grad = UiRenderHelper.lerpColor(p.secondaryColor, p.primaryColor, t);
