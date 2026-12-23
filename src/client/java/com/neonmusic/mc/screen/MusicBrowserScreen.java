@@ -1152,7 +1152,16 @@ public class MusicBrowserScreen extends Screen {
 				return true;
 			}
 
+			// Clicking the bottom track title/artist copies the Yandex Music share link!
 			int metaW = Math.max(70, (winW / 2) - 135);
+			if (controller.getCurrentTrack() != null
+				&& mx >= winX + 54 && mx <= winX + 54 + metaW && my >= barY + 11 && my <= barY + 40) {
+				String url = controller.getCurrentTrack().shareUrl();
+				Minecraft.getInstance().keyboardHandler.setClipboard(url);
+				hudRenderer.showToast("Ссылка на трек скопирована!", 2200L);
+				return true;
+			}
+
 			int likeX = winX + 12 + 42 + metaW + 8;
 			int likeY = barY + 21;
 			if (mx >= likeX - 5 && mx <= likeX + 15 && my >= likeY - 5 && my <= likeY + 16) {

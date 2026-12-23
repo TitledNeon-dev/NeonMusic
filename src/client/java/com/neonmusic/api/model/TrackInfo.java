@@ -22,6 +22,14 @@ public record TrackInfo(
 		return id;
 	}
 
+	public String shareUrl() {
+		String cleanId = id == null ? "" : (id.contains(":") ? id.substring(0, id.indexOf(':')) : id);
+		if (albumId != null && !albumId.isBlank()) {
+			return "https://music.yandex.ru/album/" + albumId + "/track/" + cleanId;
+		}
+		return "https://music.yandex.ru/track/" + cleanId;
+	}
+
 	public String artistsDisplay() {
 		if (artists == null || artists.isEmpty()) {
 			return "Неизвестный исполнитель";

@@ -227,6 +227,18 @@ public class NeonMusicClient implements ClientModInitializer {
 				hudRenderer.showToast("Лайк обновлён", 1800L);
 				return 1;
 			}))
+			.then(ClientCommands.literal("share").executes(ctx -> {
+				var cur = controller.getCurrentTrack();
+				if (cur == null) {
+					hudRenderer.showToast("Нет активного трека", 1800L);
+					return 1;
+				}
+				String url = cur.shareUrl();
+				Minecraft mc = Minecraft.getInstance();
+				if (mc != null) mc.keyboardHandler.setClipboard(url);
+				hudRenderer.showToast("Скопировано: " + cur.title(), 2400L);
+				return 1;
+			}))
 			.then(ClientCommands.literal("lyrics").executes(ctx -> {
 				config.lyrics3dEnabled = !config.lyrics3dEnabled;
 				config.save();
