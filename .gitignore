@@ -16,6 +16,8 @@ out/
 .DS_Store
 Thumbs.db
 *.log
+*.log.gz
+logs/
 hs_err_pid*
 
 # Local runtime config / tokens (NEVER commit!)
