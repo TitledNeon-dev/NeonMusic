@@ -195,9 +195,11 @@ public class MusicBrowserScreen extends Screen {
 		g.text(this.font, UiRenderHelper.uiText("Музыка", UiRenderHelper.YM_TEXT), winX + 37, winY + 15, UiRenderHelper.YM_TEXT, false);
 
 		AccountInfo acc = controller.getAccount();
-		String accName = acc != null ? acc.bestName() : "Гость";
-		g.text(this.font, UiRenderHelper.fitUiText(this.font, accName, sideW - 28, UiRenderHelper.YM_TEXT_MUTED),
-			winX + 15, winY + 32, UiRenderHelper.YM_TEXT_MUTED, false);
+		String accName = acc != null ? acc.bestName() : (controller.isAuthLoading() ? "Подключение..." : "Гость");
+		int dotCol = controller.isLoggedIn() ? 0xFF39D98A : (controller.isAuthLoading() ? UiRenderHelper.YM_YELLOW : 0xFFFF5E78);
+		RetinaUiAssets.drawCircle(g, winX + 15, winY + 34, 5, dotCol);
+		g.text(this.font, UiRenderHelper.fitUiText(this.font, accName, sideW - 36, UiRenderHelper.YM_TEXT_MUTED),
+			winX + 23, winY + 32, UiRenderHelper.YM_TEXT_MUTED, false);
 
 		// 8 crisp navigation tabs
 		int tabY = winY + 46;

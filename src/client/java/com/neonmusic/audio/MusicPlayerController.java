@@ -62,6 +62,8 @@ public class MusicPlayerController {
 	private volatile AccountInfo account;
 	private volatile boolean authLoading = false;
 	private volatile String statusMessage = "";
+	private volatile long nextReconnectAttemptMs = 0L;
+	private volatile int reconnectBackoffSec = 10;
 
 	// Cached library
 	private final List<TrackInfo> likedTracks = new CopyOnWriteArrayList<>();
@@ -163,6 +165,15 @@ public class MusicPlayerController {
 
 	// ==================== Auth & Library ====================
 
+	public void tickAutoReconnect() {
+		if (!api.hasToken() || isLoggedIn() || authLoading) return;
+		long now = System.currentTimeMillis();
+		if (nextReconnectAttemptMs > 0L && now >= nextReconnectAttemptMs) {
+			nextReconnectAttemptMs = now + 60_000L;
+			connectWithToken(config.yandexToken, false);
+		}
+	}
+
 	public void initializeWithSavedToken() {
 		if (!api.hasToken()) {
 			return;
@@ -181,6 +192,8 @@ public class MusicPlayerController {
 			try {
 				AccountInfo info = api.getAccountStatus();
 				this.account = info;
+				this.reconnectBackoffSec = 10;
+				this.nextReconnectAttemptMs = 0L;
 				if (saveAndToast) {
 					config.yandexToken = clean;
 					config.showLoginPromptOnFirstJoin = false;
@@ -193,7 +206,9 @@ public class MusicPlayerController {
 			} catch (Exception e) {
 				this.account = null;
 				authLoading = false;
-				statusMessage = "Ошибка входа: " + e.getMessage();
+				this.nextReconnectAttemptMs = System.currentTimeMillis() + reconnectBackoffSec * 1000L;
+				this.reconnectBackoffSec = Math.min(60, reconnectBackoffSec * 2);
+				statusMessage = "Ошибка входа: " + friendlyError(e);
 				if (saveAndToast) {
 					notifyToast("Не удалось войти: " + e.getMessage());
 				}

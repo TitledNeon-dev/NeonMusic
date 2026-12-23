@@ -388,6 +388,9 @@ public class NeonMusicClient implements ClientModInitializer {
 				}
 			}
 
+			// Auto-reconnect gracefully if Minecraft launched offline or Wi-Fi briefly dropped
+			controller.tickAutoReconnect();
+
 			// Update smoothed movement & client-only track atmosphere visuals (snowfall, embers, sparks)
 			lyricsManager.tickMotionAndAtmosphere(mc);
 		});
