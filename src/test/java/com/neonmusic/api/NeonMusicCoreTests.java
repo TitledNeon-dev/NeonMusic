@@ -189,7 +189,7 @@ class NeonMusicCoreTests {
 		Files.writeString(tempDir.resolve("neonmusic.json"), oldV3Json, StandardCharsets.UTF_8);
 
 		NeonMusicConfig migrated = NeonMusicConfig.load(tempDir);
-		assertEquals(6, migrated.configVersion);
+		assertEquals(7, migrated.configVersion);
 		assertEquals(NeonMusicConfig.EqPreset.FLAT, migrated.eqPreset);
 		assertEquals("y0_keep_me_safe", migrated.yandexToken);
 		assertEquals(0.77f, migrated.hudXPercent, 0.001f);
@@ -197,6 +197,11 @@ class NeonMusicCoreTests {
 		assertTrue(migrated.hudMarqueeScroll);
 		assertTrue(migrated.hudWinterFrostOverlay);
 		assertTrue(migrated.lyrics3dSpecialAnimations);
+		assertTrue(migrated.overheadEnabled);
+		assertTrue(migrated.overheadShareMyMusic);
+		assertTrue(migrated.overheadShowSelf);
+		assertTrue(migrated.overheadShowLyrics);
+		assertEquals(1.0f, migrated.overheadScale, 0.001f);
 
 		migrated.recordSearchQuery("Nirvana");
 		migrated.recordSearchQuery("Let It Snow");
@@ -390,6 +395,110 @@ class NeonMusicCoreTests {
 			assertFalse(ctrl.isMuted());
 			assertEquals(0.72f, ctrl.audio().getVolume(), 0.001f);
 		} finally {
+			ctrl.shutdown();
+		}
+	}
+
+	@Test
+	void encodesAndDecodesMqtt311FramesAndRemainingLength() throws Exception {
+		// Variable-length MQTT integer encoding round-trip across boundary values
+		for (int n : new int[]{0, 1, 127, 128, 255, 16383, 16384, 65535}) {
+			byte[] enc = com.neonmusic.net.MqttPresenceClient.encodeRemainingLength(n);
+			int dec = com.neonmusic.net.MqttPresenceClient.readRemainingLength(
+				new java.io.DataInputStream(new java.io.ByteArrayInputStream(enc)));
+			assertEquals(n, dec, "Remaining length mismatch for " + n);
+		}
+
+		byte[] conn = com.neonmusic.net.MqttPresenceClient.encodeConnect("nm-test123", 30);
+		assertEquals((byte) 0x10, conn[0]);
+
+		byte[] sub = com.neonmusic.net.MqttPresenceClient.encodeSubscribe(7, "neonmusic/v1/r/abcdef0123456789");
+		assertEquals((byte) 0x82, sub[0]);
+
+		byte[] payload = "{\"v\":1,\"title\":\"Клановая жизнь\"}".getBytes(StandardCharsets.UTF_8);
+		byte[] pub = com.neonmusic.net.MqttPresenceClient.encodePublish("neonmusic/v1/r/test", payload);
+		assertEquals((byte) 0x30, pub[0]);
+
+		// Decode publish frame body after header + remaining length
+		var din = new java.io.DataInputStream(new java.io.ByteArrayInputStream(pub));
+		assertEquals(0x30, din.readUnsignedByte());
+		int remLen = com.neonmusic.net.MqttPresenceClient.readRemainingLength(din);
+		byte[] body = new byte[remLen];
+		din.readFully(body);
+		var decoded = com.neonmusic.net.MqttPresenceClient.decodePublishBody(body, 0);
+		assertNotNull(decoded);
+		assertEquals("neonmusic/v1/r/test", decoded.topic());
+		assertArrayEquals(payload, decoded.payload());
+	}
+
+	@Test
+	void serializesPresencePayloadAndInterpolatesPlaybackPosition() {
+		long t0 = 1_700_000_000_000L;
+		var playing = new com.neonmusic.net.PresencePayload(
+			1, "11111111-2222-3333-4444-555555555555", "Steve",
+			"115640238", "26641802", "Клановая жизнь", "forestdump",
+			"avatars.yandex.net/get-music-content/1/a/%%",
+			168_000L, 42_000L, true, t0, "Таскаю с рейдов", "3D-тема: Rust", 0.75f
+		);
+		String json = playing.toJson();
+		assertFalse(json.contains("yandexToken"), "Presence payload must never include any auth fields");
+
+		var parsed = com.neonmusic.net.PresencePayload.fromJson(json);
+		assertNotNull(parsed);
+		assertTrue(parsed.hasTrack());
+		assertEquals("Клановая жизнь", parsed.title());
+		assertEquals("https://avatars.yandex.net/get-music-content/1/a/200x200", parsed.coverUrl(200));
+		assertEquals(45_500L, parsed.estimatedPositionMs(t0 + 3_500L), "Playing track must interpolate smoothly");
+		assertEquals(57_000L, parsed.estimatedPositionMs(t0 + 500_000L), "Must cap extrapolation at +15s between heartbeats");
+
+		var nearEnd = new com.neonmusic.net.PresencePayload(
+			1, "11111111-2222-3333-4444-555555555555", "Steve",
+			"115640238", "26641802", "Клановая жизнь", "forestdump", "",
+			168_000L, 165_000L, true, t0, "", "", 0.5f
+		);
+		assertEquals(168_000L, nearEnd.estimatedPositionMs(t0 + 6_000L), "Must clamp cleanly to track duration");
+
+		var paused = new com.neonmusic.net.PresencePayload(
+			1, "11111111-2222-3333-4444-555555555555", "Steve",
+			"115640238", "26641802", "Клановая жизнь", "forestdump", "",
+			168_000L, 42_000L, false, t0, "", "", 0.0f
+		);
+		assertEquals(42_000L, paused.estimatedPositionMs(t0 + 8_000L), "Paused track must NOT advance clock");
+	}
+
+	@Test
+	void normalizesServerRoomsAndMatchesPlayersByUuidOrUsername(@TempDir Path tempDir) {
+		assertEquals(
+			com.neonmusic.net.MusicPresenceManager.normalizeServerAddress("MC.Example.RU:25565"),
+			com.neonmusic.net.MusicPresenceManager.normalizeServerAddress("mc.example.ru.")
+		);
+		String topic1 = com.neonmusic.net.MusicPresenceManager.computeRoomTopic("srv:mc.example.ru");
+		String topic2 = com.neonmusic.net.MusicPresenceManager.computeRoomTopic("srv:mc.example.ru");
+		assertEquals(topic1, topic2);
+		assertTrue(topic1.startsWith("neonmusic/v1/r/"));
+
+		NeonMusicConfig cfg = NeonMusicConfig.load(tempDir);
+		var ctrl = new com.neonmusic.audio.MusicPlayerController(cfg);
+		var pm = new com.neonmusic.net.MusicPresenceManager(ctrl, null);
+		try {
+			long now = System.currentTimeMillis();
+			java.util.UUID realUuid = java.util.UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+			var payload = new com.neonmusic.net.PresencePayload(
+				1, realUuid.toString(), "AlexPro", "53404", "1", "Smells Like Teen Spirit", "Nirvana",
+				"", 301_000L, 12_000L, true, now, "Hello, hello, hello", "3D-тема: Гранж", 0.6f
+			);
+			pm.ingestPayload(payload, now);
+
+			// Exact UUID lookup
+			assertNotNull(pm.getPlayerMusic(realUuid, "OtherName"));
+			// Username fallback (crucial for offline/TLauncher servers!)
+			assertNotNull(pm.getPlayerMusic(java.util.UUID.randomUUID(), "alexpro"));
+
+			// Prune after TTL expiry (> 13s)
+			pm.pruneExpired(now + 20_000L);
+			assertNull(pm.getPlayerMusic(realUuid, "AlexPro"));
+		} finally {
+			pm.shutdown();
 			ctrl.shutdown();
 		}
 	}

@@ -12,6 +12,7 @@ import com.neonmusic.lyrics.WorldLyricsManager;
 import com.neonmusic.mc.CoverTextureManager;
 import com.neonmusic.mc.compat.McCompat;
 import com.neonmusic.mc.render.MusicHudRenderer;
+import com.neonmusic.mc.render.OverheadPlayerRenderer;
 import com.neonmusic.mc.render.RetinaUiAssets;
 import com.neonmusic.mc.render.UiRenderHelper;
 import com.neonmusic.mc.render.WorldLyricsRenderer;
@@ -19,6 +20,7 @@ import com.neonmusic.mc.render.WorldSpectrumVisualizer;
 import com.neonmusic.mc.screen.HudEditorScreen;
 import com.neonmusic.mc.screen.MusicBrowserScreen;
 import com.neonmusic.mc.screen.YandexLoginScreen;
+import com.neonmusic.net.MusicPresenceManager;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -60,6 +62,8 @@ public class NeonMusicClient implements ClientModInitializer {
 	private CustomTrackThemeStore customThemes;
 	private WorldLyricsManager lyricsManager;
 	private WorldLyricsRenderer lyricsRenderer;
+	private MusicPresenceManager presenceManager;
+	private OverheadPlayerRenderer overheadRenderer;
 
 	private KeyMapping keyOpenHub;
 	private KeyMapping keyPlayPause;
@@ -95,6 +99,8 @@ public class NeonMusicClient implements ClientModInitializer {
 		this.hudRenderer.setActiveThemeSupplier(lyricsManager::getActiveTheme);
 		this.hudRenderer.setActiveCustomThemeSupplier(lyricsManager::getActiveCustomTheme);
 		this.lyricsRenderer = new WorldLyricsRenderer(controller, lyricsManager);
+		this.presenceManager = new MusicPresenceManager(controller, lyricsManager);
+		this.overheadRenderer = new OverheadPlayerRenderer(controller, covers, presenceManager);
 
 		this.authService = new YandexAuthService(
 			token -> controller.connectWithToken(token, true),
@@ -151,9 +157,10 @@ public class NeonMusicClient implements ClientModInitializer {
 		// Customizable Yandex Music HUD overlay (via version-isolated McCompat)
 		McCompat.registerHudAfterChat("player_hud", hudRenderer::renderHudOverlay);
 
-		// True 3D Volumetric World-Space Lyrics + 3D Holographic Audio Spectrum Ring
+		// True 3D Volumetric World-Space Lyrics + 3D Spectrum Ring + Multiplayer Overhead Players (v1.3.0)
 		McCompat.registerWorldSubmitCollector(ctx -> {
 			WorldSpectrumVisualizer.collectSpectrumRing(ctx, controller, covers);
+			overheadRenderer.collectOverheadPlayers(ctx);
 			lyricsRenderer.collectWorldLyrics(ctx);
 		});
 
@@ -266,6 +273,9 @@ public class NeonMusicClient implements ClientModInitializer {
 			}))
 			.then(buildPreviewCommandNode())
 			.then(buildThemeStudioCommandNode())
+			.then(buildOverheadCommandNode())
+			.then(buildListenCommandNode("listen"))
+			.then(buildListenCommandNode("sync"))
 			.then(ClientCommands.literal("vol")
 				.then(ClientCommands.argument("percent", IntegerArgumentType.integer(0, 100)).executes(ctx -> {
 					int pct = IntegerArgumentType.getInteger(ctx, "percent");
@@ -411,9 +421,56 @@ public class NeonMusicClient implements ClientModInitializer {
 		return node;
 	}
 
+	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildOverheadCommandNode() {
+		return ClientCommands.literal("overhead")
+			.executes(ctx -> {
+				config.overheadEnabled = !config.overheadEnabled;
+				config.save();
+				hudRenderer.showToast("Плееры над головами: " + (config.overheadEnabled ? "ВКЛ" : "ВЫКЛ"), 2200L);
+				return 1;
+			})
+			.then(ClientCommands.literal("share").executes(ctx -> {
+				config.overheadShareMyMusic = !config.overheadShareMyMusic;
+				config.save();
+				hudRenderer.showToast("Показывать мой трек другим: " + (config.overheadShareMyMusic ? "ВКЛ" : "ВЫКЛ"), 2200L);
+				return 1;
+			}))
+			.then(ClientCommands.literal("self").executes(ctx -> {
+				config.overheadShowSelf = !config.overheadShowSelf;
+				config.save();
+				hudRenderer.showToast("Плеер над собой (F5): " + (config.overheadShowSelf ? "ВКЛ" : "ВЫКЛ"), 2200L);
+				return 1;
+			}))
+			.then(ClientCommands.literal("status").executes(ctx -> {
+				sendOverheadStatusToChat();
+				return 1;
+			}));
+	}
+
+	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildListenCommandNode(String literal) {
+		return ClientCommands.literal(literal)
+			.then(ClientCommands.argument("player", StringArgumentType.word())
+				.suggests((ctx, builder) -> {
+					Minecraft mc = Minecraft.getInstance();
+					var selfId = (mc != null && mc.player != null) ? mc.player.getUUID() : null;
+					for (var r : presenceManager.getActiveRemotePlayers(selfId)) {
+						if (!r.payload().name().isBlank()) {
+							builder.suggest(r.payload().name());
+						}
+					}
+					return builder.buildFuture();
+				})
+				.executes(ctx -> {
+					String target = StringArgumentType.getString(ctx, "player");
+					presenceManager.listenAlongWithPlayer(target);
+					return 1;
+				}));
+	}
+
 	private void registerLifecycleHooks() {
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			lyricsManager.clear();
+			presenceManager.onJoinWorld(client);
 			if (!controller.api().hasToken() && !loginMessageSentThisSession) {
 				// Start device flow + local portal right away so the chat link is live immediately!
 				authService.startDeviceFlow();
@@ -421,7 +478,10 @@ public class NeonMusicClient implements ClientModInitializer {
 			}
 		});
 
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> lyricsManager.clear());
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			presenceManager.onDisconnectWorld(client);
+			lyricsManager.clear();
+		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			if (mc == null) return;
@@ -497,12 +557,14 @@ public class NeonMusicClient implements ClientModInitializer {
 			controller.tickAutoReconnect();
 			controller.tickSleepTimer();
 
-			// Update smoothed movement & client-only track atmosphere visuals (snowfall, embers, sparks)
+			// Update smoothed movement, client-only track atmosphere visuals & multiplayer overhead presence
 			lyricsManager.tickMotionAndAtmosphere(mc);
+			presenceManager.tick(mc);
 		});
 
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
 			config.save();
+			presenceManager.shutdown();
 			authService.shutdown();
 			controller.shutdown();
 			covers.close();
@@ -606,6 +668,48 @@ public class NeonMusicClient implements ClientModInitializer {
 
 	public CustomTrackThemeStore getCustomThemes() {
 		return customThemes;
+	}
+
+	public MusicPresenceManager getPresenceManager() {
+		return presenceManager;
+	}
+
+	public void sendOverheadStatusToChat() {
+		Minecraft mc = Minecraft.getInstance();
+		var selfId = (mc != null && mc.player != null) ? mc.player.getUUID() : null;
+		var remotes = presenceManager.getActiveRemotePlayers(selfId);
+
+		String relay = presenceManager.isRelayConnected()
+			? ("Онлайн (" + presenceManager.getConnectedBrokerLabel() + ")")
+			: "LAN / переподключение...";
+		MutableComponent msg = Component.literal("♪ NeonMusic Мультиплеер (плеер над головой)\n")
+			.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF).withBold(true))
+			.append(Component.literal("Сеть: " + relay + " • Комната #" + presenceManager.getRoomShortId() + "\n")
+				.setStyle(Style.EMPTY.withColor(0xC8C8D6).withBold(false)));
+
+		if (remotes.isEmpty()) {
+			msg.append(Component.literal("Рядом пока нет других игроков с включённой музыкой NeonMusic.\n")
+				.setStyle(Style.EMPTY.withColor(0x8C8C96)))
+				.append(Component.literal("Подсказка: нажмите F5 — вы увидите свой собственный 3D-плеер над головой!")
+					.setStyle(Style.EMPTY.withColor(0x5EE7FF)));
+		} else {
+			msg.append(Component.literal("Слушают музыку рядом (" + remotes.size() + "):\n")
+				.setStyle(Style.EMPTY.withColor(0x39D98A)));
+			for (var r : remotes) {
+				var p = r.payload();
+				String tm = UiRenderHelper.formatTime(p.estimatedPositionMs(System.currentTimeMillis()))
+					+ "/" + UiRenderHelper.formatTime(p.durationMs());
+				msg.append(Component.literal(" • " + p.name() + ": ")
+						.setStyle(Style.EMPTY.withColor(0xF5F5F7).withBold(true)))
+					.append(Component.literal(p.title() + " — " + p.artist() + " (" + tm + ") ")
+						.setStyle(Style.EMPTY.withColor(0xC8C8D6).withBold(false)))
+					.append(Component.literal("[Слушать вместе]\n")
+						.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF).withUnderlined(true)
+							.withClickEvent(new ClickEvent.RunCommand("/nm listen " + p.name()))
+							.withHoverEvent(new HoverEvent.ShowText(Component.literal("Включить этот же трек с текущего таймкода")))));
+			}
+		}
+		McCompat.sendClientChat(msg);
 	}
 
 	public void openMainUi() {

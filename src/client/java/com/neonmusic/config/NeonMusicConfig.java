@@ -17,7 +17,7 @@ import java.util.Map;
  */
 public class NeonMusicConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final int CURRENT_CONFIG_VERSION = 6;
+	private static final int CURRENT_CONFIG_VERSION = 7;
 
 	public int configVersion = CURRENT_CONFIG_VERSION;
 
@@ -191,6 +191,16 @@ public class NeonMusicConfig {
 	public boolean lyrics3dAdaptiveLod = true;
 	public boolean world3dSpectrumRing = false;
 
+	// Multiplayer Overhead 3D Player (Global Update v1.3.0)
+	public boolean overheadEnabled = true;
+	public boolean overheadShareMyMusic = true;
+	public boolean overheadShowSelf = true;
+	public boolean overheadShowLyrics = true;
+	public float overheadScale = 1.0f;
+	public float overheadHeightOffset = 0.74f;
+	public float overheadMaxDistance = 26.0f;
+	public String presenceRelayHost = "";
+
 	private transient Path filePath;
 
 	public static NeonMusicConfig load(Path configDir) {
@@ -234,6 +244,16 @@ public class NeonMusicConfig {
 					}
 					if (cfg.configVersion < 6) {
 						if (cfg.eqPreset == null) cfg.eqPreset = EqPreset.FLAT;
+					}
+					if (cfg.configVersion < 7) {
+						cfg.overheadEnabled = true;
+						cfg.overheadShareMyMusic = true;
+						cfg.overheadShowSelf = true;
+						cfg.overheadShowLyrics = true;
+						cfg.overheadScale = 1.0f;
+						cfg.overheadHeightOffset = 0.74f;
+						cfg.overheadMaxDistance = 26.0f;
+						if (cfg.presenceRelayHost == null) cfg.presenceRelayHost = "";
 						cfg.configVersion = CURRENT_CONFIG_VERSION;
 					}
 				}
@@ -278,6 +298,11 @@ public class NeonMusicConfig {
 		lyrics3dDriftSpeed = clamp(lyrics3dDriftSpeed, 0.0f, 0.14f);
 		lyrics3dOffsetMs = Math.max(-500, Math.min(600, lyrics3dOffsetMs));
 		lyrics3dMaxActive = Math.max(8, Math.min(48, lyrics3dMaxActive));
+
+		if (presenceRelayHost == null) presenceRelayHost = "";
+		overheadScale = clamp(overheadScale, 0.60f, 1.80f);
+		overheadHeightOffset = clamp(overheadHeightOffset, 0.35f, 1.60f);
+		overheadMaxDistance = clamp(overheadMaxDistance, 8.0f, 48.0f);
 	}
 
 	public synchronized void save() {
@@ -396,9 +421,20 @@ public class NeonMusicConfig {
 		lyrics3dAdaptiveLod = true;
 	}
 
+	public void resetOverheadDefaults() {
+		overheadEnabled = true;
+		overheadShareMyMusic = true;
+		overheadShowSelf = true;
+		overheadShowLyrics = true;
+		overheadScale = 1.0f;
+		overheadHeightOffset = 0.74f;
+		overheadMaxDistance = 26.0f;
+	}
+
 	public void resetAllKeepToken() {
 		resetHudDefaults();
 		resetLyricsDefaults();
+		resetOverheadDefaults();
 		volume = 0.65f;
 		bassBoost = 0.0f;
 		eqPreset = EqPreset.FLAT;
@@ -469,6 +505,12 @@ public class NeonMusicConfig {
 			this.bassBoost = in.bassBoost;
 			this.eqPreset = in.eqPreset;
 			this.world3dSpectrumRing = in.world3dSpectrumRing;
+			this.overheadEnabled = in.overheadEnabled;
+			this.overheadShowSelf = in.overheadShowSelf;
+			this.overheadShowLyrics = in.overheadShowLyrics;
+			this.overheadScale = in.overheadScale;
+			this.overheadHeightOffset = in.overheadHeightOffset;
+			this.overheadMaxDistance = in.overheadMaxDistance;
 			clampAll();
 			save();
 			return true;

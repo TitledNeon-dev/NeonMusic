@@ -2,9 +2,12 @@ package com.neonmusic.mc;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.neonmusic.api.YandexMusicApi;
+import com.neonmusic.mc.compat.McCompat;
 import com.neonmusic.mc.render.RetinaUiAssets;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.resources.Identifier;
 
 import javax.imageio.ImageIO;
 import java.awt.AlphaComposite;
@@ -50,6 +53,8 @@ public class CoverTextureManager {
 	public record CoverEntry(
 		TextureResources texture,
 		TextureResources blurredBackdrop,
+		Identifier worldCoverId,
+		Identifier worldBlurId,
 		int primaryColor,
 		int secondaryColor
 	) {}
@@ -126,36 +131,45 @@ public class CoverTextureManager {
 						if (closed) return;
 						TextureResources coverTex = null;
 						TextureResources blurTex = null;
+						Identifier coverWorldId = null;
+						Identifier blurWorldId = null;
 						try {
+							String hashHex = Integer.toHexString(url.hashCode());
 							var sampler = RetinaUiAssets.linearSampler();
 							try (NativeImage niCover = NativeImage.read(coverPng)) {
 								coverTex = TextureResources.from2dImage(
-									() -> "neonmusic_cover_" + Integer.toHexString(url.hashCode()),
+									() -> "neonmusic_cover_" + hashHex,
 									niCover, sampler
 								);
 							}
 							try (NativeImage niBlur = NativeImage.read(blurPng)) {
 								blurTex = TextureResources.from2dImage(
-									() -> "neonmusic_blur_" + Integer.toHexString(url.hashCode()),
+									() -> "neonmusic_blur_" + hashHex,
 									niBlur, sampler
 								);
 							}
 
+							coverWorldId = McCompat.modId("dynamic/cover_" + hashHex);
+							blurWorldId = McCompat.modId("dynamic/blur_" + hashHex);
+							mc.getTextureManager().registerProvider(coverWorldId, new ExternalTextureProvider(coverTex));
+							mc.getTextureManager().registerProvider(blurWorldId, new ExternalTextureProvider(blurTex));
+
 							failedCooldownUntil.remove(url);
+							CoverEntry entry = new CoverEntry(coverTex, blurTex, coverWorldId, blurWorldId, palette[0], palette[1]);
 							CoverEntry replaced = null;
 							synchronized (cache) {
 								if (closed) {
-									closeEntry(new CoverEntry(coverTex, blurTex, palette[0], palette[1]));
+									closeEntry(entry);
 									return;
 								}
-								replaced = cache.put(url, new CoverEntry(coverTex, blurTex, palette[0], palette[1]));
+								replaced = cache.put(url, entry);
 								evictIfNeeded();
 							}
 							if (replaced != null) {
 								closeEntry(replaced);
 							}
 						} catch (Exception e) {
-							closeEntry(new CoverEntry(coverTex, blurTex, 0, 0));
+							closeEntry(new CoverEntry(coverTex, blurTex, coverWorldId, blurWorldId, 0, 0));
 							failedCooldownUntil.put(url, System.currentTimeMillis() + RETRY_COOLDOWN_MS);
 						}
 					});
@@ -248,6 +262,11 @@ public class CoverTextureManager {
 
 	private static void closeEntry(CoverEntry e) {
 		if (e == null) return;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc != null && mc.getTextureManager() != null) {
+			try { if (e.worldCoverId() != null) mc.getTextureManager().release(e.worldCoverId()); } catch (Exception ignored) {}
+			try { if (e.worldBlurId() != null) mc.getTextureManager().release(e.worldBlurId()); } catch (Exception ignored) {}
+		}
 		try { if (e.texture() != null) e.texture().close(); } catch (Exception ignored) {}
 		try { if (e.blurredBackdrop() != null) e.blurredBackdrop().close(); } catch (Exception ignored) {}
 	}

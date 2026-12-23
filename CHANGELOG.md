@@ -2,6 +2,18 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.0] — Global Update #3: Multiplayer 3D Overhead Music Player & «Listen Together»
+- **Floating 3D Overhead Music Player (`OverheadPlayerRenderer`)**: when two or more players have NeonMusic installed on the same Minecraft server (vanilla, Paper, Fabric, proxy, or LAN — **zero server-side mod required!**), a frosted-glass Yandex Music mini-player hovers cleanly above each player's head showing:
+  - Real 256×256 **Album Cover Art** & blurred atmospheric glass backdrop (registered natively in 3D world space via `ExternalTextureProvider` with zero extra GPU memory!).
+  - **Track Title**, **Artist**, **Active 3D Theme / My Wave badge**, **Play/Pause** vector icon, **60 FPS interpolated progress bar & duration (`1:14/3:02`)**, **animated 5-band equalizer**, and **live synced lyric line**!
+  - Smooth camera billboarding, distance fade, sneaking transparency, plus **F5 Third-Person Self-View** (`overheadShowSelf = true`) so you can immediately see your own floating 3D player!
+- **Zero-Server-Mod Dual-Transport Presence Sync (`MusicPresenceManager` + `MqttPresenceClient`)**:
+  - Pure-Java MQTT 3.1.1 client (TLS/TCP with automatic broker failover) isolated per server via hashed room topics (`neonmusic/v1/r/<sha256>`), PLUS zero-config **LAN / Virtual-LAN UDP Multicast + Broadcast** (`239.255.77.88:44789`).
+  - Matches players by both UUID and username (100% compatible with both licensed Mojang servers and offline/TLauncher servers) and strictly strips all OAuth tokens/private data.
+- **«Listen Together» (`/nm listen <player>` / `/nm sync <player>`)**: tune in to any nearby NeonMusic player's exact Yandex track synced directly to their live timestamp, with tab-completion and clickable `[Слушать вместе]` buttons in `/nm overhead status`!
+- **New 4th Studio Tab «Игроки» (`H` → `Игроки`)**: configure overhead visibility, sharing privacy toggle, F5 self-view, overhead lyrics toggle, scale, height above nametag, visibility distance, and live network status.
+- Upgraded config to **v7** and expanded automated test suite to **23 JUnit tests**.
+
 ## [v1.2.3] — Marquee Scissor Fix, Bottom Lyrics Reliability & Hotkeys Modal Layout
 - **Fixed broken marquee scrolling & vanishing bottom lyrics in HUD (`MusicHudRenderer.drawMarqueeText`)**: in Minecraft 26.4, `GuiGraphicsExtractor.enableScissor()` automatically transforms coordinates by the active `g.pose()` matrix. Pre-transforming scissor bounds by `bounds.x()/bounds.y()/bounds.scale()` double-shifted the clip box off the HUD card, hiding long bottom lyric lines and clipping scrolling titles erratically! Switched to exact local coordinates + silky sub-pixel continuous circular scrolling that resets cleanly to the start on every new lyric line or track.
 - **Improved HUD bottom lyrics intro handling**: displays `"Вступление..."` (and upcoming first line 3.5s prior) during song intros with synced LRC lyrics, and restores fallback hints in Vinyl Disc style.

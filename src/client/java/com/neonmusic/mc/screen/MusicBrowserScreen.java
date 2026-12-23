@@ -909,7 +909,9 @@ public class MusicBrowserScreen extends Screen {
 			{"/nm play <текст>", "Найти и сразу включить трек из чата"},
 			{"/nm now / mute", "Карточка трека в чат / Быстрый Mute"},
 			{"/nm radio / dislike", "Волна по треку / обучить Волну (дизлайк)"},
-			{"/nm theme <шаблон>", "Своя 3D-тема (cyber/winter/sakura...)"}
+			{"/nm theme <шаблон>", "Своя 3D-тема (cyber/winter/sakura...)"},
+			{"/nm listen <ник>", "Слушать трек другого игрока синхронно!"},
+			{"/nm overhead status", "Игроки с NeonMusic рядом и статус сети"}
 		};
 
 		int maxKeyW = 80;

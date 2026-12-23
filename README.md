@@ -2,7 +2,11 @@
 
 A modern, Retina-antialiased **Yandex Music** client mod for **Minecraft 26.4 (Fabric)** featuring a deeply customizable HUD player, full in-game Yandex Music Hub, real-time 16-band Goertzel DFT audio spectrum + 3D holographic spectrum ring, 6 real DSP EQ presets, and **volumetric 3D world-space lyrics** with 23 hand-crafted track shows + an in-game **Custom 3D Track Theme Studio**.
 
-## Highlights (v1.2.0)
+## Highlights (v1.3.0)
+
+- **Multiplayer 3D Overhead Music Player & «Listen Together» (`v1.3.0`)**:
+  - Players with NeonMusic on the same Minecraft server (vanilla, Paper, Fabric, proxy, or LAN — **no server mod needed!**) see a sleek frosted-glass **3D Yandex Music player hovering above each other's heads** with real album cover art, track title & artist, 60 FPS progress bar + duration, animated equalizer, and live synced lyric line!
+  - Dual-transport zero-config sync (pure-Java MQTT 3.1.1 over TLS/TCP + LAN UDP multicast/broadcast), strict privacy (zero tokens shared), F5 Third-Person self-view, dedicated `H` → `Игроки` settings tab, and **`/nm listen <player>`** to sync directly into a friend's live track & timestamp!
 
 - **Direct Yandex Music Integration**:
   - One-click **Yandex ID OAuth Device Flow** with a built-in localhost login portal (automatically linked in chat on first join) and automatic exponential-backoff reconnect.
@@ -39,7 +43,9 @@ A modern, Retina-antialiased **Yandex Music** client mod for **Minecraft 26.4 (F
 | `/nm sleep <min>` | Set Sleep Timer with smooth 10-second fade-out (`0` cancels) |
 | `/nm vol <0-100>` / `/nm bass <0-100>` | Adjust volume or Bass Boost |
 | `/nm seek <sec>` / `/nm offset <ms>` / `/nm trackoffset <ms>` | Seek, global LRC offset, or per-track LRC sync offset |
-| `/nm share` | Copy Yandex Music link for current track to clipboard |
+| `/nm share` / `/nm now` / `/nm mute` | Copy Yandex track URL / Print clickable Now-Playing card / Toggle Mute |
+| `/nm listen <player>` (`/nm sync`) | Listen together with another NeonMusic player at their live timestamp |
+| `/nm overhead [share\|self\|status]` | Toggle overhead 3D player, sharing privacy, F5 self-view, or list nearby players |
 
 ## Changelog
 

@@ -28,7 +28,7 @@ import java.util.function.Supplier;
  * Includes smooth scrolling, draggable scrollbar, and live hover tooltips!
  */
 public class HudEditorScreen extends Screen {
-	private enum DockTab { HUD, LYRICS, AUDIO }
+	private enum DockTab { HUD, LYRICS, AUDIO, MULTIPLAYER }
 	private enum DragMode { NONE, MOVE_HUD, SCALE_HUD, WIDTH_HUD, SLIDER, SCROLLBAR }
 
 	private sealed interface ControlItem permits SliderSpec, ToggleSpec, SectionHeader, ActionRowSpec {}
@@ -87,6 +87,7 @@ public class HudEditorScreen extends Screen {
 	private final List<ControlItem> hudItems = new ArrayList<>();
 	private final List<ControlItem> lyricItems = new ArrayList<>();
 	private final List<ControlItem> audioItems = new ArrayList<>();
+	private final List<ControlItem> multiItems = new ArrayList<>();
 
 	public HudEditorScreen(
 		MusicPlayerController controller,
@@ -376,6 +377,46 @@ public class HudEditorScreen extends Screen {
 				c.save();
 				hudRenderer.showToast("Настройки 3D-текста сброшены", 2200L);
 			}));
+
+		// === TAB 4: MULTIPLAYER OVERHEAD PLAYER (v1.3.0) ===
+		multiItems.add(new SectionHeader("Плеер над головой (мультиплеер)"));
+		multiItems.add(new ToggleSpec("Плееры над игроками", "Показывать живой плеер над головами игроков с NeonMusic",
+			() -> c.overheadEnabled ? "ВКЛ" : "ВЫКЛ",
+			() -> c.overheadEnabled, () -> c.overheadEnabled = !c.overheadEnabled));
+		multiItems.add(new ToggleSpec("Делиться моим треком", "Отправлять другим игрокам на сервере ваш текущий трек и текст (без токена!)",
+			() -> c.overheadShareMyMusic ? "ВКЛ" : "ВЫКЛ",
+			() -> c.overheadShareMyMusic, () -> c.overheadShareMyMusic = !c.overheadShareMyMusic));
+		multiItems.add(new ToggleSpec("Показывать над собой (F5)", "Видеть собственный 3D-плеер над головой в виде от 3-го лица",
+			() -> c.overheadShowSelf ? "ВКЛ" : "ВЫКЛ",
+			() -> c.overheadShowSelf, () -> c.overheadShowSelf = !c.overheadShowSelf));
+		multiItems.add(new ToggleSpec("Текст песни над головой", "Показывать живую строчку текста песни снизу плеера над головой",
+			() -> c.overheadShowLyrics ? "ВКЛ" : "ВЫКЛ",
+			() -> c.overheadShowLyrics, () -> c.overheadShowLyrics = !c.overheadShowLyrics));
+
+		multiItems.add(new SectionHeader("Внешний вид над головой"));
+		multiItems.add(new SliderSpec("Размер плеера", "Масштаб 3D-карточки плеера над головой игроков", 0.60f, 1.80f,
+			() -> c.overheadScale, v -> c.overheadScale = v, v -> Math.round(v * 100) + "%"));
+		multiItems.add(new SliderSpec("Высота над ником", "Отступ карточки вверх от макушки игрока (над ванильным ником)", 0.35f, 1.60f,
+			() -> c.overheadHeightOffset, v -> c.overheadHeightOffset = v, v -> String.format("+%.2f бл.", v)));
+		multiItems.add(new SliderSpec("Дальность видимости", "Максимальная дистанция отображения плееров других игроков", 8.0f, 48.0f,
+			() -> c.overheadMaxDistance, v -> c.overheadMaxDistance = v, v -> Math.round(v) + " бл."));
+
+		multiItems.add(new SectionHeader("Синхронизация на сервере"));
+		multiItems.add(new ToggleSpec("Статус сети NeonMusic", "Работает на любых серверах (MQTT TLS + LAN) без модов на сервере",
+			() -> {
+				var cl = com.neonmusic.NeonMusicClient.getInstance();
+				if (cl == null || cl.getPresenceManager() == null) return "Готов";
+				var pm = cl.getPresenceManager();
+				return pm.isRelayConnected() ? "Онлайн" : "LAN / Поиск...";
+			},
+			() -> {
+				var cl = com.neonmusic.NeonMusicClient.getInstance();
+				return cl != null && cl.getPresenceManager() != null && cl.getPresenceManager().isRelayConnected();
+			},
+			() -> {
+				var cl = com.neonmusic.NeonMusicClient.getInstance();
+				if (cl != null) cl.sendOverheadStatusToChat();
+			}));
 	}
 
 	private CustomTrackThemeStore.CustomThemeEntry currentCustomTheme() {
@@ -431,6 +472,7 @@ public class HudEditorScreen extends Screen {
 			case HUD -> hudItems;
 			case LYRICS -> lyricItems;
 			case AUDIO -> audioItems;
+			case MULTIPLAYER -> multiItems;
 		};
 	}
 
@@ -506,10 +548,11 @@ public class HudEditorScreen extends Screen {
 		RetinaUiAssets.drawSmoothRoundedBorder(g, dockX, dockY, dockW, dockH, 16, 0x1EFFFFFF);
 
 		int tabGap = 4;
-		int tabW = (dockW - 18 - tabGap * 2) / 3;
+		int tabW = (dockW - 18 - tabGap * 3) / 4;
 		drawDockTab(g, dockX + 9, dockY + 9, tabW, 21, "HUD", activeTab == DockTab.HUD, mx, my);
 		drawDockTab(g, dockX + 9 + tabW + tabGap, dockY + 9, tabW, 21, "3D-текст", activeTab == DockTab.LYRICS, mx, my);
 		drawDockTab(g, dockX + 9 + (tabW + tabGap) * 2, dockY + 9, tabW, 21, "Аудио", activeTab == DockTab.AUDIO, mx, my);
+		drawDockTab(g, dockX + 9 + (tabW + tabGap) * 3, dockY + 9, dockW - 18 - (tabW + tabGap) * 3, 21, "Игроки", activeTab == DockTab.MULTIPLAYER, mx, my);
 
 		List<ControlItem> items = currentItems();
 		int viewportH = Math.max(40, listBottom - listTop);
@@ -597,6 +640,7 @@ public class HudEditorScreen extends Screen {
 			case HUD -> "Сброс HUD";
 			case LYRICS -> "Тест 3D-слов";
 			case AUDIO -> "Сброс всех";
+			case MULTIPLAYER -> "Сброс сети";
 		};
 		boolean leftH = mx >= sx && mx <= sx + halfW && my >= btnY && my <= btnY + 20;
 		UiRenderHelper.drawModernButton(g, this.font, sx, btnY, halfW, 20, 9,
@@ -625,11 +669,12 @@ public class HudEditorScreen extends Screen {
 
 		if (mx >= dockX && mx <= dockX + dockW && my >= dockY && my <= dockY + dockH) {
 			int tabGap = 4;
-			int tabW = (dockW - 18 - tabGap * 2) / 3;
+			int tabW = (dockW - 18 - tabGap * 3) / 4;
 			if (my >= dockY + 9 && my <= dockY + 30) {
 				if (mx >= dockX + 9 && mx <= dockX + 9 + tabW) { activeTab = DockTab.HUD; dockScroll = targetDockScroll = 0.0; return true; }
 				if (mx >= dockX + 9 + tabW + tabGap && mx <= dockX + 9 + tabW * 2 + tabGap) { activeTab = DockTab.LYRICS; dockScroll = targetDockScroll = 0.0; return true; }
-				if (mx >= dockX + 9 + (tabW + tabGap) * 2 && mx <= dockX + dockW - 9) { activeTab = DockTab.AUDIO; dockScroll = targetDockScroll = 0.0; return true; }
+				if (mx >= dockX + 9 + (tabW + tabGap) * 2 && mx <= dockX + 9 + tabW * 3 + tabGap * 2) { activeTab = DockTab.AUDIO; dockScroll = targetDockScroll = 0.0; return true; }
+				if (mx >= dockX + 9 + (tabW + tabGap) * 3 && mx <= dockX + dockW - 9) { activeTab = DockTab.MULTIPLAYER; dockScroll = targetDockScroll = 0.0; return true; }
 			}
 
 			List<ControlItem> items = currentItems();
@@ -703,6 +748,11 @@ public class HudEditorScreen extends Screen {
 							controller.applyEqPreset(controller.config().eqPreset);
 							controller.config().save();
 							hudRenderer.showToast("Все настройки сброшены (аккаунт сохранён)", 2600L);
+						}
+						case MULTIPLAYER -> {
+							controller.config().resetOverheadDefaults();
+							controller.config().save();
+							hudRenderer.showToast("Настройки плеера над головой сброшены", 2200L);
 						}
 					}
 					return true;

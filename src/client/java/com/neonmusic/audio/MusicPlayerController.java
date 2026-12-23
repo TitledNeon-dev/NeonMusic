@@ -448,6 +448,39 @@ public class MusicPlayerController {
 		notifyToast("Запущено вперемешку: " + (contextName == null ? "плейлист" : contextName));
 	}
 
+	/**
+	 * Fetches a Yandex track by ID and immediately starts playing it synced to targetSeekMs ("Слушать вместе!").
+	 */
+	public void playTrackByIdAtPositionAsync(String trackId, long targetSeekMs, String contextName) {
+		if (trackId == null || trackId.isBlank() || !isLoggedIn()) return;
+		String cleanId = YandexMusicApi.stripAlbumId(trackId);
+		executor.execute(() -> {
+			try {
+				List<TrackInfo> found = api.getTracksByIds(List.of(cleanId));
+				if (found == null || found.isEmpty()) {
+					notifyToast("Трек недоступен в вашем регионе/подписке");
+					return;
+				}
+				TrackInfo t = found.get(0);
+				long startedAt = System.currentTimeMillis();
+				playTrackList(List.of(t), 0, contextName);
+				if (targetSeekMs > 1500L) {
+					for (int i = 0; i < 14; i++) {
+						Thread.sleep(200L);
+						if (currentTrack == null || !YandexMusicApi.stripAlbumId(currentTrack.id()).equals(cleanId)) return;
+						if (audio.isActive() && !audio.isBuffering()) {
+							long elapsed = System.currentTimeMillis() - startedAt;
+							audio.seekToMs(Math.min(Math.max(0L, t.durationMs() - 1000L), targetSeekMs + elapsed));
+							break;
+						}
+					}
+				}
+			} catch (Exception e) {
+				notifyToast("Не удалось синхронизироваться: " + friendlyError(e));
+			}
+		});
+	}
+
 	public void playQueueIndex(int index) {
 		synchronized (this) {
 			if (index < 0 || index >= queue.size()) return;
