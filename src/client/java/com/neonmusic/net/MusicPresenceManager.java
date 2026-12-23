@@ -8,39 +8,46 @@ import com.neonmusic.audio.MusicPlayerController;
 import com.neonmusic.config.NeonMusicConfig;
 import com.neonmusic.lyrics.WorldLyricsManager;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.player.AbstractClientPlayer;
 
 import java.net.DatagramPacket;
-import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.MulticastSocket;
+import java.net.NetworkInterface;
+import java.net.StandardSocketOptions;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Global Update v1.3.0 — Real-Time Multiplayer Overhead Music Presence Manager!
- * Synchronizes now-playing track, album cover, live progress bar, and current synced lyric line
- * between all NeonMusic players on the SAME Minecraft server (vanilla, Paper, Fabric, proxy, or LAN)
- * with ZERO server-side mod required!
+ * Global Update v1.3.1 — Rock-Solid Multiplayer Overhead Music Presence Manager!
  *
- * Dual transport:
- * 1) Pure-Java MQTT 3.1.1 over TLS/TCP (works on any internet multiplayer server worldwide)
- * 2) Zero-config LAN / Virtual-LAN UDP Multicast + Broadcast (works offline, LAN, Radmin, ZeroTier)
+ * Uses PER-PLAYER dynamic MQTT subscriptions (neonmusic/v1/p/<lowercaseName>) based on players actually
+ * standing in your current Minecraft world (mc.level.players()), PLUS topic-free multi-interface LAN
+ * UDP multicast (239.255.77.88:44789 with IP_MULTICAST_LOOP enabled across every UP network adapter!).
+ *
+ * This completely eliminates LAN host-vs-guest / proxy-alias room hash mismatches — works identically
+ * across:
+ * 1) Two Minecraft windows on the SAME PC (Open to LAN / localhost / 192.168.x.x)
+ * 2) Two PCs on LAN / Wi-Fi / Radmin VPN / ZeroTier
+ * 3) Any online Minecraft server (vanilla, Paper, Fabric, FunTime, Hypixel, etc.) — ZERO server mod needed!
  */
 public class MusicPresenceManager {
-	private static final int LAN_PORT = 44789;
-	private static final String LAN_MULTICAST_GROUP = "239.255.77.88";
-	private static final long REMOTE_EXPIRE_MS = 13_000L;
-	private static final long HEARTBEAT_INTERVAL_MS = 2_400L;
-	private static final long MIN_PUBLISH_GAP_MS = 320L;
+	public static final int LAN_PORT = 44789;
+	public static final String LAN_MULTICAST_GROUP = "239.255.77.88";
+	private static final String LAN_MAGIC_PREFIX = "NM1\n";
+	private static final long REMOTE_EXPIRE_MS = 14_000L;
+	private static final long HEARTBEAT_INTERVAL_MS = 2_000L;
+	private static final long MIN_PUBLISH_GAP_MS = 280L;
 
 	public record RemotePlayerMusic(
 		PresencePayload payload,
@@ -57,10 +64,11 @@ public class MusicPresenceManager {
 
 	private final Map<String, RemotePlayerMusic> byUuid = new ConcurrentHashMap<>();
 	private final Map<String, RemotePlayerMusic> byLowerName = new ConcurrentHashMap<>();
+	private final Set<String> watchedPlayerNames = ConcurrentHashMap.newKeySet();
 	private final AtomicBoolean lanRunning = new AtomicBoolean(false);
+	private final AtomicBoolean forcePublishNextTick = new AtomicBoolean(false);
 
-	private volatile String currentRoomKey = "";
-	private volatile String currentTopic = "";
+	private volatile String selfPublishTopic = "";
 	private volatile MulticastSocket lanSocket = null;
 	private volatile Thread lanThread = null;
 
@@ -75,7 +83,11 @@ public class MusicPresenceManager {
 	public MusicPresenceManager(MusicPlayerController controller, WorldLyricsManager lyricsManager) {
 		this.controller = controller;
 		this.lyricsManager = lyricsManager;
-		this.mqtt = new MqttPresenceClient(buildBrokerList(controller.config()), this::handleIncomingBytes);
+		this.mqtt = new MqttPresenceClient(
+			buildBrokerList(controller.config()),
+			this::handleIncomingBytes,
+			() -> forcePublishNextTick.set(true)
+		);
 	}
 
 	private static List<MqttPresenceClient.BrokerEndpoint> buildBrokerList(NeonMusicConfig cfg) {
@@ -110,33 +122,38 @@ public class MusicPresenceManager {
 
 	public void onJoinWorld(Minecraft mc) {
 		clearRemotePlayers();
-		String roomKey = resolveCurrentRoomKey(mc);
-		this.currentRoomKey = roomKey;
-		this.currentTopic = computeRoomTopic(roomKey);
+		watchedPlayerNames.clear();
+		mqtt.clearSubscriptions();
 		this.lastPublishMs = 0L;
 		this.sentClearForDisabled = false;
+		this.forcePublishNextTick.set(true);
+
+		if (mc != null && mc.player != null) {
+			this.selfPublishTopic = playerTopic(mc.player.getName().getString());
+		}
 
 		startLanListener();
 		if (controller.config().overheadEnabled || controller.config().overheadShareMyMusic) {
-			mqtt.connectAndSubscribe(currentTopic);
+			mqtt.start();
 		}
 	}
 
 	public void onDisconnectWorld(Minecraft mc) {
-		if (mc != null && mc.player != null && !currentTopic.isBlank()) {
+		if (mc != null && mc.player != null && !selfPublishTopic.isBlank()) {
 			publishClear(mc.player.getUUID().toString(), mc.player.getName().getString());
 		}
 		mqtt.disconnect();
 		stopLanListener();
 		clearRemotePlayers();
-		currentRoomKey = "";
-		currentTopic = "";
+		watchedPlayerNames.clear();
+		selfPublishTopic = "";
 	}
 
 	public void shutdown() {
 		mqtt.disconnect();
 		stopLanListener();
 		clearRemotePlayers();
+		watchedPlayerNames.clear();
 	}
 
 	public void clearRemotePlayers() {
@@ -148,17 +165,19 @@ public class MusicPresenceManager {
 		return mqtt.isConnected();
 	}
 
+	public boolean isLanActive() {
+		return lanRunning.get();
+	}
+
 	public String getConnectedBrokerLabel() {
 		return mqtt.getConnectedBrokerLabel();
 	}
 
-	public String getRoomShortId() {
-		if (currentTopic == null || currentTopic.isBlank()) return "offline";
-		int idx = currentTopic.lastIndexOf('/');
-		return idx >= 0 ? currentTopic.substring(idx + 1) : currentTopic;
+	public int getWatchedPlayerCount() {
+		return watchedPlayerNames.size();
 	}
 
-	// ==================== Tick & Broadcast ====================
+	// ==================== Tick, Dynamic Player Subscriptions & Broadcast ====================
 
 	public void tick(Minecraft mc) {
 		long now = System.currentTimeMillis();
@@ -167,23 +186,54 @@ public class MusicPresenceManager {
 		if (mc == null || mc.player == null || mc.level == null) return;
 		NeonMusicConfig cfg = controller.config();
 
+		String myUuid = mc.player.getUUID().toString();
+		String myName = mc.player.getName().getString();
+		String myNormName = sanitizePlayerKey(myName);
+		selfPublishTopic = playerTopic(myName);
+
 		boolean needNetwork = cfg.overheadEnabled || cfg.overheadShareMyMusic;
 		if (!needNetwork) {
-			if (!sentClearForDisabled && !currentTopic.isBlank()) {
-				publishClear(mc.player.getUUID().toString(), mc.player.getName().getString());
+			if (!sentClearForDisabled) {
+				publishClear(myUuid, myName);
 				sentClearForDisabled = true;
 			}
 			if (mqtt.isConnected()) mqtt.disconnect();
 			return;
 		}
 
-		// Ensure connected to active server room
-		if (!currentTopic.isBlank() && !mqtt.isConnected()) {
-			mqtt.connectAndSubscribe(currentTopic);
-		}
+		// Ensure transports are running
+		if (!lanRunning.get()) startLanListener();
+		if (!mqtt.isConnected()) mqtt.start();
 
-		String myUuid = mc.player.getUUID().toString();
-		String myName = mc.player.getName().getString();
+		// Dynamically watch ONLY players physically present in our current Minecraft world!
+		if (cfg.overheadEnabled) {
+			Set<String> presentNow = new HashSet<>();
+			for (AbstractClientPlayer p : mc.level.players()) {
+				if (p == null || p == mc.player) continue;
+				String key = sanitizePlayerKey(p.getName().getString());
+				if (!key.isBlank() && !key.equals(myNormName)) {
+					presentNow.add(key);
+				}
+			}
+			boolean newPlayerArrived = false;
+			for (String key : presentNow) {
+				if (watchedPlayerNames.add(key)) {
+					mqtt.subscribe(playerTopic(key));
+					newPlayerArrived = true;
+					NeonMusicClient.LOGGER.info("NeonMusic watching nearby player '{}' on {}", key, playerTopic(key));
+				}
+			}
+			for (String oldKey : List.copyOf(watchedPlayerNames)) {
+				if (!presentNow.contains(oldKey)) {
+					watchedPlayerNames.remove(oldKey);
+					mqtt.unsubscribe(playerTopic(oldKey));
+				}
+			}
+			if (newPlayerArrived) {
+				// Immediately re-broadcast our track so the arriving player sees our overhead player in < 0.3s!
+				forcePublishNextTick.set(true);
+			}
+		}
 
 		if (!cfg.overheadShareMyMusic) {
 			if (!sentClearForDisabled) {
@@ -195,15 +245,15 @@ public class MusicPresenceManager {
 		sentClearForDisabled = false;
 
 		PresencePayload payload = buildLocalPayload(myUuid, myName);
+		boolean forced = forcePublishNextTick.getAndSet(false);
 		boolean trackChanged = !payload.trackId().equals(lastPublishedTrackId);
 		boolean playChanged = payload.playing() != lastPublishedPlaying;
 		boolean lyricChanged = !payload.lyricLine().equals(lastPublishedLyric);
 		boolean seekJumped = payload.hasTrack() && Math.abs(payload.positionMs() - (lastPublishedPosMs + (now - lastPublishMs))) > 2200L;
 		boolean heartbeatDue = (now - lastPublishMs) >= HEARTBEAT_INTERVAL_MS;
 
-		if (trackChanged || playChanged || seekJumped || ((lyricChanged || heartbeatDue) && (now - lastPublishMs) >= MIN_PUBLISH_GAP_MS)) {
-			// If stopped/idle and we already sent an idle packet recently, skip redundant empty heartbeats
-			if (!payload.hasTrack() && lastPublishedTrackId.isEmpty() && !trackChanged) {
+		if (forced || trackChanged || playChanged || seekJumped || ((lyricChanged || heartbeatDue) && (now - lastPublishMs) >= MIN_PUBLISH_GAP_MS)) {
+			if (!payload.hasTrack() && lastPublishedTrackId.isEmpty() && !trackChanged && !forced) {
 				return;
 			}
 			lastPublishMs = now;
@@ -274,10 +324,13 @@ public class MusicPresenceManager {
 	}
 
 	private void broadcastPayload(PresencePayload payload) {
-		if (currentTopic.isBlank() || payload == null) return;
+		if (payload == null) return;
 		byte[] jsonBytes = payload.toJson().getBytes(StandardCharsets.UTF_8);
-		mqtt.publish(currentTopic, jsonBytes);
-		sendLanDatagram(currentTopic, jsonBytes);
+		String topic = !selfPublishTopic.isBlank() ? selfPublishTopic : playerTopic(payload.name());
+		if (!topic.isBlank()) {
+			mqtt.publish(topic, jsonBytes);
+		}
+		sendLanMulticast(jsonBytes);
 	}
 
 	// ==================== Incoming Presence Lookup ====================
@@ -285,22 +338,26 @@ public class MusicPresenceManager {
 	public void ingestPayload(PresencePayload payload, long nowMs) {
 		if (payload == null || payload.uuid().isBlank()) return;
 		String normUuid = payload.uuid().toLowerCase(Locale.ROOT);
-		String normName = payload.name().toLowerCase(Locale.ROOT);
+		String normName = sanitizePlayerKey(payload.name());
 		if (!payload.hasTrack()) {
 			byUuid.remove(normUuid);
 			if (!normName.isBlank()) byLowerName.remove(normName);
 			return;
 		}
+		boolean firstSeen = !byLowerName.containsKey(normName);
 		RemotePlayerMusic rec = new RemotePlayerMusic(payload, nowMs);
 		byUuid.put(normUuid, rec);
 		if (!normName.isBlank()) {
 			byLowerName.put(normName, rec);
 		}
+		if (firstSeen) {
+			NeonMusicClient.LOGGER.info("NeonMusic received live music from '{}': {} - {}", payload.name(), payload.title(), payload.artist());
+		}
 	}
 
 	/**
-	 * Looks up a nearby player's live music state by UUID first, falling back to lowercase username
-	 * so it works identically on licensed Mojang servers AND offline/TLauncher servers!
+	 * Looks up a nearby player's live music state by UUID first, falling back to sanitized lowercase username
+	 * so it works identically on licensed Mojang servers AND offline/TLauncher/LAN worlds!
 	 */
 	public RemotePlayerMusic getPlayerMusic(UUID uuid, String playerName) {
 		long now = System.currentTimeMillis();
@@ -309,19 +366,21 @@ public class MusicPresenceManager {
 			if (r != null && !r.isExpired(now)) return r;
 		}
 		if (playerName != null && !playerName.isBlank()) {
-			RemotePlayerMusic r = byLowerName.get(playerName.toLowerCase(Locale.ROOT));
+			RemotePlayerMusic r = byLowerName.get(sanitizePlayerKey(playerName));
 			if (r != null && !r.isExpired(now)) return r;
 		}
 		return null;
 	}
 
-	public List<RemotePlayerMusic> getActiveRemotePlayers(UUID excludeSelf) {
+	public List<RemotePlayerMusic> getActiveRemotePlayers(UUID excludeSelf, String excludeName) {
 		long now = System.currentTimeMillis();
-		String selfStr = excludeSelf != null ? excludeSelf.toString().toLowerCase(Locale.ROOT) : "";
+		String selfUuid = excludeSelf != null ? excludeSelf.toString().toLowerCase(Locale.ROOT) : "";
+		String selfName = excludeName != null ? sanitizePlayerKey(excludeName) : "";
 		List<RemotePlayerMusic> out = new ArrayList<>();
-		for (var e : byUuid.entrySet()) {
-			if (e.getKey().equals(selfStr)) continue;
+		for (var e : byLowerName.entrySet()) {
+			if (!selfName.isBlank() && e.getKey().equals(selfName)) continue;
 			RemotePlayerMusic r = e.getValue();
+			if (!selfUuid.isBlank() && r.payload().uuid().equalsIgnoreCase(selfUuid)) continue;
 			if (!r.isExpired(now) && r.payload().hasTrack()) {
 				out.add(r);
 			}
@@ -367,7 +426,7 @@ public class MusicPresenceManager {
 		}
 	}
 
-	// ==================== LAN / Virtual-LAN UDP Multicast + Broadcast ====================
+	// ==================== Topic-Free Multi-Interface LAN Multicast ====================
 
 	private void startLanListener() {
 		if (!lanRunning.compareAndSet(false, true)) return;
@@ -378,10 +437,29 @@ public class MusicPresenceManager {
 				sock.bind(new InetSocketAddress(LAN_PORT));
 				sock.setSoTimeout(2000);
 				try {
-					InetAddress group = InetAddress.getByName(LAN_MULTICAST_GROUP);
-					sock.joinGroup(new InetSocketAddress(group, LAN_PORT), null);
+					sock.setOption(StandardSocketOptions.IP_MULTICAST_LOOP, true);
+				} catch (Exception ignored) {}
+
+				InetAddress group = InetAddress.getByName(LAN_MULTICAST_GROUP);
+				InetSocketAddress groupAddr = new InetSocketAddress(group, LAN_PORT);
+				int joined = 0;
+				try {
+					Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+					while (ifaces != null && ifaces.hasMoreElements()) {
+						NetworkInterface ni = ifaces.nextElement();
+						try {
+							if (!ni.isUp() || !ni.supportsMulticast()) continue;
+							sock.joinGroup(groupAddr, ni);
+							joined++;
+						} catch (Exception ignored) {
+						}
+					}
 				} catch (Exception ignored) {
 				}
+				if (joined == 0) {
+					try { sock.joinGroup(groupAddr, null); } catch (Exception ignored) {}
+				}
+
 				this.lanSocket = sock;
 				byte[] buf = new byte[2200];
 				while (lanRunning.get() && !sock.isClosed()) {
@@ -389,11 +467,8 @@ public class MusicPresenceManager {
 						DatagramPacket pkt = new DatagramPacket(buf, buf.length);
 						sock.receive(pkt);
 						String raw = new String(pkt.getData(), pkt.getOffset(), pkt.getLength(), StandardCharsets.UTF_8);
-						int sep = raw.indexOf('\n');
-						if (sep <= 0) continue;
-						String pktTopic = raw.substring(0, sep);
-						if (!pktTopic.equals(currentTopic)) continue;
-						PresencePayload p = PresencePayload.fromJson(raw.substring(sep + 1));
+						if (!raw.startsWith(LAN_MAGIC_PREFIX)) continue;
+						PresencePayload p = PresencePayload.fromJson(raw.substring(LAN_MAGIC_PREFIX.length()));
 						if (p != null) {
 							ingestPayload(p, System.currentTimeMillis());
 						}
@@ -403,7 +478,7 @@ public class MusicPresenceManager {
 					}
 				}
 			} catch (Exception e) {
-				NeonMusicClient.LOGGER.debug("NeonMusic LAN presence socket unavailable: {}", e.getMessage());
+				NeonMusicClient.LOGGER.info("NeonMusic LAN multicast unavailable: {}", e.getMessage());
 			} finally {
 				lanRunning.set(false);
 				closeLanSocket();
@@ -414,19 +489,30 @@ public class MusicPresenceManager {
 		t.start();
 	}
 
-	private void sendLanDatagram(String topic, byte[] jsonBytes) {
+	private void sendLanMulticast(byte[] jsonBytes) {
 		if (!lanRunning.get()) return;
 		try {
-			byte[] frame = (topic + "\n" + new String(jsonBytes, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+			byte[] frame = (LAN_MAGIC_PREFIX + new String(jsonBytes, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
 			if (frame.length > 2100) return;
-			try (DatagramSocket ds = new DatagramSocket()) {
-				ds.setBroadcast(true);
-				try {
-					ds.send(new DatagramPacket(frame, frame.length, InetAddress.getByName(LAN_MULTICAST_GROUP), LAN_PORT));
-				} catch (Exception ignored) {}
-				try {
-					ds.send(new DatagramPacket(frame, frame.length, InetAddress.getByName("255.255.255.255"), LAN_PORT));
-				} catch (Exception ignored) {}
+			InetAddress group = InetAddress.getByName(LAN_MULTICAST_GROUP);
+			try (MulticastSocket ms = new MulticastSocket()) {
+				ms.setTimeToLive(2);
+				try { ms.setOption(StandardSocketOptions.IP_MULTICAST_LOOP, true); } catch (Exception ignored) {}
+				int sent = 0;
+				Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+				while (ifaces != null && ifaces.hasMoreElements()) {
+					NetworkInterface ni = ifaces.nextElement();
+					try {
+						if (!ni.isUp() || !ni.supportsMulticast()) continue;
+						ms.setOption(StandardSocketOptions.IP_MULTICAST_IF, ni);
+						ms.send(new DatagramPacket(frame, frame.length, group, LAN_PORT));
+						sent++;
+					} catch (Exception ignored) {
+					}
+				}
+				if (sent == 0) {
+					ms.send(new DatagramPacket(frame, frame.length, group, LAN_PORT));
+				}
 			}
 		} catch (Exception ignored) {
 		}
@@ -447,43 +533,21 @@ public class MusicPresenceManager {
 		}
 	}
 
-	// ==================== Server Room Isolation ====================
+	// ==================== Per-Player Topic Key ====================
 
-	public static String resolveCurrentRoomKey(Minecraft mc) {
-		if (mc == null) return "local:default";
-		ServerData sd = mc.getCurrentServer();
-		if (sd != null && sd.ip != null && !sd.ip.isBlank()) {
-			return normalizeServerAddress(sd.ip);
-		}
-		if (mc.isLocalServer() && mc.getSingleplayerServer() != null) {
-			return "lan:" + mc.getSingleplayerServer().getWorldData().getLevelName().toLowerCase(Locale.ROOT);
-		}
-		return "local:singleplayer";
-	}
-
-	public static String normalizeServerAddress(String rawIp) {
-		if (rawIp == null || rawIp.isBlank()) return "local:default";
-		String s = rawIp.trim().toLowerCase(Locale.ROOT);
-		if (s.endsWith(":25565")) {
-			s = s.substring(0, s.length() - 6);
-		}
-		while (s.endsWith(".")) {
-			s = s.substring(0, s.length() - 1);
-		}
-		return "srv:" + s;
-	}
-
-	public static String computeRoomTopic(String roomKey) {
-		try {
-			MessageDigest md = MessageDigest.getInstance("SHA-256");
-			byte[] hash = md.digest(("neonmusic-room-v1:" + roomKey).getBytes(StandardCharsets.UTF_8));
-			StringBuilder sb = new StringBuilder(16);
-			for (int i = 0; i < 8; i++) {
-				sb.append(String.format("%02x", hash[i]));
+	public static String sanitizePlayerKey(String playerName) {
+		if (playerName == null) return "";
+		StringBuilder sb = new StringBuilder();
+		for (char c : playerName.trim().toLowerCase(Locale.ROOT).toCharArray()) {
+			if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+				sb.append(c);
 			}
-			return "neonmusic/v1/r/" + sb;
-		} catch (Exception e) {
-			return "neonmusic/v1/r/" + Integer.toHexString(roomKey.hashCode());
 		}
+		return sb.toString();
+	}
+
+	public static String playerTopic(String playerName) {
+		String key = sanitizePlayerKey(playerName);
+		return key.isBlank() ? "" : ("neonmusic/v1/p/" + key);
 	}
 }

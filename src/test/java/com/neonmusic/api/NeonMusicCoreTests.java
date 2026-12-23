@@ -467,15 +467,10 @@ class NeonMusicCoreTests {
 	}
 
 	@Test
-	void normalizesServerRoomsAndMatchesPlayersByUuidOrUsername(@TempDir Path tempDir) {
-		assertEquals(
-			com.neonmusic.net.MusicPresenceManager.normalizeServerAddress("MC.Example.RU:25565"),
-			com.neonmusic.net.MusicPresenceManager.normalizeServerAddress("mc.example.ru.")
-		);
-		String topic1 = com.neonmusic.net.MusicPresenceManager.computeRoomTopic("srv:mc.example.ru");
-		String topic2 = com.neonmusic.net.MusicPresenceManager.computeRoomTopic("srv:mc.example.ru");
-		assertEquals(topic1, topic2);
-		assertTrue(topic1.startsWith("neonmusic/v1/r/"));
+	void buildsPerPlayerTopicsAndMatchesPlayersByUuidOrUsername(@TempDir Path tempDir) {
+		assertEquals("neonmusic/v1/p/titledneon", com.neonmusic.net.MusicPresenceManager.playerTopic("TitledNeon"));
+		assertEquals("neonmusic/v1/p/excellentbooost", com.neonmusic.net.MusicPresenceManager.playerTopic(" ExcellentBooost "));
+		assertEquals("alex_99", com.neonmusic.net.MusicPresenceManager.sanitizePlayerKey("Alex_99!"));
 
 		NeonMusicConfig cfg = NeonMusicConfig.load(tempDir);
 		var ctrl = new com.neonmusic.audio.MusicPlayerController(cfg);
@@ -491,10 +486,12 @@ class NeonMusicCoreTests {
 
 			// Exact UUID lookup
 			assertNotNull(pm.getPlayerMusic(realUuid, "OtherName"));
-			// Username fallback (crucial for offline/TLauncher servers!)
+			// Username fallback (crucial for offline/TLauncher & LAN worlds!)
 			assertNotNull(pm.getPlayerMusic(java.util.UUID.randomUUID(), "alexpro"));
+			assertEquals(1, pm.getActiveRemotePlayers(java.util.UUID.randomUUID(), "TitledNeon").size());
+			assertEquals(0, pm.getActiveRemotePlayers(realUuid, "AlexPro").size());
 
-			// Prune after TTL expiry (> 13s)
+			// Prune after TTL expiry (> 14s)
 			pm.pruneExpired(now + 20_000L);
 			assertNull(pm.getPlayerMusic(realUuid, "AlexPro"));
 		} finally {

@@ -444,6 +444,11 @@ public class NeonMusicClient implements ClientModInitializer {
 			.then(ClientCommands.literal("status").executes(ctx -> {
 				sendOverheadStatusToChat();
 				return 1;
+			}))
+			.then(ClientCommands.literal("demo").executes(ctx -> {
+				overheadRenderer.triggerDemoPreview(Minecraft.getInstance());
+				hudRenderer.showToast("Демо 3D-плеера над головой перед вами (15 сек)!", 2800L);
+				return 1;
 			}));
 	}
 
@@ -453,7 +458,8 @@ public class NeonMusicClient implements ClientModInitializer {
 				.suggests((ctx, builder) -> {
 					Minecraft mc = Minecraft.getInstance();
 					var selfId = (mc != null && mc.player != null) ? mc.player.getUUID() : null;
-					for (var r : presenceManager.getActiveRemotePlayers(selfId)) {
+					var selfName = (mc != null && mc.player != null) ? mc.player.getName().getString() : "";
+					for (var r : presenceManager.getActiveRemotePlayers(selfId, selfName)) {
 						if (!r.payload().name().isBlank()) {
 							builder.suggest(r.payload().name());
 						}
@@ -677,14 +683,16 @@ public class NeonMusicClient implements ClientModInitializer {
 	public void sendOverheadStatusToChat() {
 		Minecraft mc = Minecraft.getInstance();
 		var selfId = (mc != null && mc.player != null) ? mc.player.getUUID() : null;
-		var remotes = presenceManager.getActiveRemotePlayers(selfId);
+		var selfName = (mc != null && mc.player != null) ? mc.player.getName().getString() : "";
+		var remotes = presenceManager.getActiveRemotePlayers(selfId, selfName);
 
 		String relay = presenceManager.isRelayConnected()
 			? ("Онлайн (" + presenceManager.getConnectedBrokerLabel() + ")")
-			: "LAN / переподключение...";
+			: "подключение к MQTT...";
+		String lan = presenceManager.isLanActive() ? "LAN ВКЛ" : "LAN выкл";
 		MutableComponent msg = Component.literal("♪ NeonMusic Мультиплеер (плеер над головой)\n")
 			.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF).withBold(true))
-			.append(Component.literal("Сеть: " + relay + " • Комната #" + presenceManager.getRoomShortId() + "\n")
+			.append(Component.literal("Сеть: " + relay + " • " + lan + " • Игроков в мире: " + presenceManager.getWatchedPlayerCount() + "\n")
 				.setStyle(Style.EMPTY.withColor(0xC8C8D6).withBold(false)));
 
 		if (remotes.isEmpty()) {

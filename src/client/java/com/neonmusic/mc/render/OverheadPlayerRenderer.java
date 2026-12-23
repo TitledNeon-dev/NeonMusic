@@ -40,6 +40,8 @@ public class OverheadPlayerRenderer {
 	private final MusicPlayerController controller;
 	private final CoverTextureManager covers;
 	private final MusicPresenceManager presence;
+	private volatile Vec3 demoAnchorPos = null;
+	private volatile long demoUntilMs = 0L;
 
 	public OverheadPlayerRenderer(
 		MusicPlayerController controller,
@@ -49,6 +51,20 @@ public class OverheadPlayerRenderer {
 		this.controller = controller;
 		this.covers = covers;
 		this.presence = presence;
+	}
+
+	public void triggerDemoPreview(Minecraft mc) {
+		if (mc == null || mc.player == null) return;
+		Vec3 eye = mc.player.getEyePosition();
+		Vec3 look = mc.player.getLookAngle();
+		Vec3 horiz = new Vec3(look.x, 0.0, look.z);
+		horiz = horiz.lengthSqr() < 1e-4 ? new Vec3(0.0, 0.0, 1.0) : horiz.normalize();
+		Vec3 candidate = eye.add(horiz.scale(2.6)).add(0.0, 0.45, 0.0);
+		if (mc.level != null && mc.level.getBlockState(net.minecraft.core.BlockPos.containing(candidate)).isSolidRender()) {
+			candidate = eye.add(0.0, 1.25, 0.0);
+		}
+		this.demoAnchorPos = candidate;
+		this.demoUntilMs = System.currentTimeMillis() + 20_000L;
 	}
 
 	public void collectOverheadPlayers(LevelSubmitContext context) {
@@ -64,12 +80,45 @@ public class OverheadPlayerRenderer {
 		double maxDist = Math.max(8.0, Math.min(48.0, cfg.overheadMaxDistance));
 		double maxDistSq = maxDist * maxDist;
 
+		boolean firstPersonNow = cam.isFirstPerson && mc.options.getCameraType().isFirstPerson();
+
+		// Optional demo card (/nm overhead demo): hovers above player head in F5 or in front in 1st person!
+		if (demoAnchorPos != null && nowMs < demoUntilMs && mc.player != null) {
+			PresencePayload demoPayload = presence.buildLocalPayload(mc.player.getUUID().toString(), mc.player.getName().getString());
+			if (!demoPayload.hasTrack()) {
+				demoPayload = new PresencePayload(
+					1, mc.player.getUUID().toString(), mc.player.getName().getString(),
+					"115640238", "26657825", "Клановая жизнь", "forestdump",
+					"avatars.yandex.net/get-music-content/16469857/4a400e90.a.26657825-3/%%",
+					168_220L, (nowMs % 168_000L), true, nowMs,
+					"Я таскаю с рейдов лут...", "3D-тема: Rust", 0.65f
+				);
+			}
+			boolean showLyr = cfg.overheadShowLyrics && demoPayload.lyricLine() != null && !demoPayload.lyricLine().isBlank();
+			int cH = showLyr ? CARD_H_FULL : CARD_H_COMPACT;
+			float sc = BASE_PX_SCALE * cfg.overheadScale;
+			Vec3 anchor;
+			if (!firstPersonNow) {
+				Vec3 pPos = mc.player.getPosition(partialTick);
+				anchor = new Vec3(pPos.x, pPos.y + mc.player.getBbHeight() + cfg.overheadHeightOffset + (cH * sc) * 0.5, pPos.z);
+			} else {
+				anchor = demoAnchorPos;
+			}
+			Vec3 rel = anchor.subtract(camPos);
+			renderFloatingPlayerCard(
+				context.poseStack(), context.submitNodeCollector(), mc.font,
+				rel, camPos, anchor,
+				demoPayload, controller.audio().isPlaying() ? controller.audio().getVisualizerBandsSnapshot() : null,
+				cH, showLyr, sc, 1.0f, nowMs
+			);
+		}
+
 		for (AbstractClientPlayer player : mc.level.players()) {
 			if (player == null || !player.isAlive() || player.isInvisible()) continue;
 
 			boolean isSelf = (player == mc.player);
 			if (isSelf) {
-				if (!cfg.overheadShowSelf || cam.isFirstPerson) continue;
+				if (!cfg.overheadShowSelf || firstPersonNow) continue;
 			} else {
 				if (!cfg.overheadEnabled) continue;
 			}
@@ -196,16 +245,19 @@ public class OverheadPlayerRenderer {
 		final int trackFillCol = UiRenderHelper.withAlpha(UiRenderHelper.YM_YELLOW, alpha * 0.96f);
 		final int stateCol = UiRenderHelper.withAlpha(0xFFF5F5F7, alpha * 0.95f);
 
+		final boolean hasRoundedBackdrop = (cover != null && cover.worldBlurId() != null);
 		collector.order(16).submitCustomGeometry(poseStack, RenderTypes.text(WorldPropTextures.SOLID_WHITE), (pose, vc) -> {
 			Matrix4fc m = pose.pose();
 			float z = 0.6f;
 
-			// Crisp 1.2px card hairline frame
-			float t = 1.2f;
-			emitSolidRect(m, vc, 0f, 0f, CARD_W, t, z, borderCol);
-			emitSolidRect(m, vc, 0f, cardH - t, CARD_W, cardH, z, borderCol);
-			emitSolidRect(m, vc, 0f, t, t, cardH - t, z, borderCol);
-			emitSolidRect(m, vc, CARD_W - t, t, CARD_W, cardH - t, z, borderCol);
+			// Draw clean hairline frame only on rectangular fallback (rounded blurred backdrop already has its own smooth rounded glass rim!)
+			if (!hasRoundedBackdrop) {
+				float t = 1.2f;
+				emitSolidRect(m, vc, 0f, 0f, CARD_W, t, z, borderCol);
+				emitSolidRect(m, vc, 0f, cardH - t, CARD_W, cardH, z, borderCol);
+				emitSolidRect(m, vc, 0f, t, t, cardH - t, z, borderCol);
+				emitSolidRect(m, vc, CARD_W - t, t, CARD_W, cardH - t, z, borderCol);
+			}
 
 			// Play / Pause crisp vector icon on bottom-left (no missing Unicode glyphs!)
 			if (playing) {
@@ -251,9 +303,15 @@ public class OverheadPlayerRenderer {
 				emitSolidRect(m, vc, bx, eqBottomY - bh, bx + 3.1f, eqBottomY, z, barCol);
 			}
 
-			// Album cover fallback dark tile if cover is still downloading
+			// Album cover fallback dark tile + crisp golden musical note glyph while cover is loading
 			if (cover == null || cover.worldCoverId() == null) {
 				emitSolidRect(m, vc, 8f, 7f, 44f, 43f, z, UiRenderHelper.withAlpha(0xFF1F1F28, alpha * 0.95f));
+				int noteCol = UiRenderHelper.withAlpha(UiRenderHelper.YM_YELLOW, alpha * 0.95f);
+				emitSolidRect(m, vc, 22f, 16f, 33f, 19f, z + 0.1f, noteCol);   // beam
+				emitSolidRect(m, vc, 22f, 16f, 24.4f, 32f, z + 0.1f, noteCol); // left stem
+				emitSolidRect(m, vc, 30.6f, 16f, 33f, 30f, z + 0.1f, noteCol); // right stem
+				emitSolidRect(m, vc, 18.5f, 29.5f, 24.4f, 34f, z + 0.1f, noteCol); // left head
+				emitSolidRect(m, vc, 27.1f, 27.5f, 33f, 32f, z + 0.1f, noteCol);   // right head
 			}
 		});
 

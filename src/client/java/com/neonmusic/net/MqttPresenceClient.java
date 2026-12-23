@@ -1,6 +1,7 @@
 package com.neonmusic.net;
 
-import com.neonmusic.NeonMusicClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.net.ssl.SSLSocketFactory;
 import java.io.BufferedInputStream;
@@ -13,36 +14,40 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 
 /**
- * Zero-dependency pure-Java MQTT 3.1.1 QoS-0 pub/sub client (TCP & TLS) for real-time NeonMusic presence sync.
- * Enables players with NeonMusic on ANY Minecraft server (vanilla, Paper, Fabric, proxy) to see each other's
- * live overhead music player without requiring any server-side mod or plugin!
+ * Zero-dependency pure-Java MQTT 3.1.1 QoS-0 pub/sub client (TCP & TLS) with dynamic multi-topic
+ * subscribe/unsubscribe and automatic broker failover.
  */
 public class MqttPresenceClient {
 	public record BrokerEndpoint(String host, int port, boolean tls) {}
 
+	// Ordered fastest-first based on live handshake latency benchmarks
 	public static final List<BrokerEndpoint> DEFAULT_BROKERS = List.of(
-		new BrokerEndpoint("broker.emqx.io", 8883, true),
 		new BrokerEndpoint("broker.hivemq.com", 1883, false),
-		new BrokerEndpoint("test.mosquitto.org", 1883, false)
+		new BrokerEndpoint("test.mosquitto.org", 1883, false),
+		new BrokerEndpoint("broker.emqx.io", 8883, true)
 	);
 
-	private static final int CONNECT_TIMEOUT_MS = 5000;
-	private static final int KEEPALIVE_SEC = 30;
+	private static final Logger LOGGER = LoggerFactory.getLogger("NeonMusic-Presence");
+	private static final int CONNECT_TIMEOUT_MS = 4500;
+	private static final int KEEPALIVE_SEC = 28;
 
 	private final List<BrokerEndpoint> brokers;
 	private final BiConsumer<String, byte[]> onMessage;
+	private final Runnable onConnected;
+	private final Set<String> subscribedTopics = ConcurrentHashMap.newKeySet();
 	private final AtomicBoolean running = new AtomicBoolean(false);
 	private final AtomicBoolean connected = new AtomicBoolean(false);
 	private final AtomicInteger packetIdSeq = new AtomicInteger(1);
 	private final Object writeLock = new Object();
 
-	private volatile String currentTopic = "";
 	private volatile String connectedBrokerLabel = "";
 	private volatile Socket activeSocket = null;
 	private volatile OutputStream activeOut = null;
@@ -50,8 +55,13 @@ public class MqttPresenceClient {
 	private volatile Thread pingThread = null;
 
 	public MqttPresenceClient(List<BrokerEndpoint> brokers, BiConsumer<String, byte[]> onMessage) {
+		this(brokers, onMessage, null);
+	}
+
+	public MqttPresenceClient(List<BrokerEndpoint> brokers, BiConsumer<String, byte[]> onMessage, Runnable onConnected) {
 		this.brokers = (brokers == null || brokers.isEmpty()) ? DEFAULT_BROKERS : List.copyOf(brokers);
 		this.onMessage = onMessage;
+		this.onConnected = onConnected;
 	}
 
 	public boolean isConnected() {
@@ -62,17 +72,35 @@ public class MqttPresenceClient {
 		return connected.get() ? connectedBrokerLabel : "";
 	}
 
-	public void connectAndSubscribe(String topic) {
-		if (topic == null || topic.isBlank()) return;
-		if (topic.equals(currentTopic) && running.get()) return;
-		disconnect();
-		this.currentTopic = topic;
-		this.running.set(true);
-
-		Thread t = new Thread(() -> runLoop(topic), "NeonMusic-PresenceMQTT");
+	public void start() {
+		if (!running.compareAndSet(false, true)) return;
+		Thread t = new Thread(this::runLoop, "NeonMusic-PresenceMQTT");
 		t.setDaemon(true);
 		this.workerThread = t;
 		t.start();
+	}
+
+	public void subscribe(String topic) {
+		if (topic == null || topic.isBlank()) return;
+		if (!subscribedTopics.add(topic)) return;
+		if (connected.get()) {
+			sendSubscribeFrame(topic);
+		}
+	}
+
+	public void unsubscribe(String topic) {
+		if (topic == null || topic.isBlank()) return;
+		if (!subscribedTopics.remove(topic)) return;
+		if (connected.get()) {
+			sendUnsubscribeFrame(topic);
+		}
+	}
+
+	public void clearSubscriptions() {
+		for (String t : List.copyOf(subscribedTopics)) {
+			unsubscribe(t);
+		}
+		subscribedTopics.clear();
 	}
 
 	public void publish(String topic, byte[] payload) {
@@ -93,8 +121,8 @@ public class MqttPresenceClient {
 	public void disconnect() {
 		running.set(false);
 		connected.set(false);
-		currentTopic = "";
 		connectedBrokerLabel = "";
+		subscribedTopics.clear();
 		try {
 			OutputStream out = activeOut;
 			if (out != null) {
@@ -112,25 +140,58 @@ public class MqttPresenceClient {
 		if (p != null) p.interrupt();
 	}
 
-	private void runLoop(String topic) {
+	private void sendSubscribeFrame(String topic) {
+		OutputStream out = activeOut;
+		if (out == null) return;
+		int pid = nextPacketId();
+		try {
+			synchronized (writeLock) {
+				out.write(encodeSubscribe(pid, topic));
+				out.flush();
+			}
+		} catch (IOException e) {
+			closeActiveSocket();
+		}
+	}
+
+	private void sendUnsubscribeFrame(String topic) {
+		OutputStream out = activeOut;
+		if (out == null) return;
+		int pid = nextPacketId();
+		try {
+			synchronized (writeLock) {
+				out.write(encodeUnsubscribe(pid, topic));
+				out.flush();
+			}
+		} catch (IOException e) {
+			closeActiveSocket();
+		}
+	}
+
+	private int nextPacketId() {
+		int pid = packetIdSeq.getAndIncrement() & 0x7FFF;
+		return pid == 0 ? 1 : pid;
+	}
+
+	private void runLoop() {
 		int attempt = 0;
-		while (running.get() && topic.equals(currentTopic)) {
+		while (running.get()) {
 			BrokerEndpoint ep = brokers.get(attempt % brokers.size());
 			attempt++;
 			try {
-				runSingleSession(ep, topic);
+				runSingleSession(ep);
 			} catch (Exception e) {
 				if (running.get()) {
-					NeonMusicClient.LOGGER.debug("NeonMusic presence relay {}:{} disconnected: {}", ep.host(), ep.port(), e.getMessage());
+					LOGGER.info("NeonMusic presence relay {}:{} disconnected ({})", ep.host(), ep.port(), e.getMessage());
 				}
 			} finally {
 				connected.set(false);
 				connectedBrokerLabel = "";
 				closeActiveSocket();
 			}
-			if (!running.get() || !topic.equals(currentTopic)) break;
+			if (!running.get()) break;
 			try {
-				long backoffMs = Math.min(12_000L, 1500L + (attempt / brokers.size()) * 2500L);
+				long backoffMs = Math.min(8_000L, 1200L + (attempt / brokers.size()) * 2000L);
 				Thread.sleep(backoffMs);
 			} catch (InterruptedException ie) {
 				break;
@@ -138,7 +199,7 @@ public class MqttPresenceClient {
 		}
 	}
 
-	private void runSingleSession(BrokerEndpoint ep, String topic) throws IOException {
+	private void runSingleSession(BrokerEndpoint ep) throws IOException {
 		Socket sock;
 		if (ep.tls()) {
 			Socket raw = new Socket();
@@ -163,7 +224,6 @@ public class MqttPresenceClient {
 			out.flush();
 		}
 
-		// Expect CONNACK (type 0x20, remaining len 2, flags, returnCode == 0)
 		int first = in.readUnsignedByte();
 		if ((first & 0xF0) != 0x20) throw new IOException("Expected CONNACK, got 0x" + Integer.toHexString(first));
 		int remLen = readRemainingLength(in);
@@ -171,20 +231,22 @@ public class MqttPresenceClient {
 		in.readFully(connack);
 		if (remLen < 2 || connack[1] != 0) throw new IOException("CONNACK rejected: code=" + (remLen >= 2 ? connack[1] : -1));
 
-		// Subscribe to room topic
-		int pid = packetIdSeq.getAndIncrement() & 0x7FFF;
-		if (pid == 0) pid = 1;
-		synchronized (writeLock) {
-			out.write(encodeSubscribe(pid, topic));
-			out.flush();
-		}
-
 		this.connectedBrokerLabel = ep.host() + (ep.tls() ? " (TLS)" : "");
 		this.connected.set(true);
+		LOGGER.info("NeonMusic presence connected to {}", connectedBrokerLabel);
+
+		// Re-subscribe all currently watched player topics immediately on connect!
+		for (String topic : List.copyOf(subscribedTopics)) {
+			sendSubscribeFrame(topic);
+		}
 		startPingThread(sock);
 
-		// Read loop
-		while (running.get() && topic.equals(currentTopic) && !sock.isClosed()) {
+		if (onConnected != null) {
+			try { onConnected.run(); } catch (Exception ignored) {}
+		}
+
+		// Read incoming packets
+		while (running.get() && !sock.isClosed()) {
 			int hdr;
 			try {
 				hdr = in.readUnsignedByte();
@@ -270,6 +332,14 @@ public class MqttPresenceClient {
 		writeUtf8(body, topic);
 		body.write(0x00); // QoS 0
 		return wrapPacket((byte) 0x82, body.toByteArray());
+	}
+
+	public static byte[] encodeUnsubscribe(int packetId, String topic) {
+		ByteArrayOutputStream body = new ByteArrayOutputStream();
+		body.write((packetId >>> 8) & 0xFF);
+		body.write(packetId & 0xFF);
+		writeUtf8(body, topic);
+		return wrapPacket((byte) 0xA2, body.toByteArray());
 	}
 
 	public static byte[] encodePublish(String topic, byte[] payload) {

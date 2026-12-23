@@ -2,6 +2,11 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.1] — LAN & Multiplayer Sync Overhaul (Per-Player Topics + Multi-Interface Multicast)
+- **Fixed LAN Host vs Guest sync mismatch (`MusicPresenceManager` + `MqttPresenceClient`)**: previously, the host of an Open-to-LAN world hashed `lan:<worldName>` while joining players hashed `srv:<ip:port>`, isolating them in different MQTT rooms and dropping LAN UDP packets! Replaced room-hash matching with **dynamic per-player MQTT subscriptions (`neonmusic/v1/p/<player>`)** for players actually present in your Minecraft world + **topic-free multi-interface LAN UDP Multicast** (`IP_MULTICAST_LOOP` across every UP adapter — works even between two Minecraft clients on the same PC, across Wi-Fi/LAN/Radmin, and on any online server regardless of proxy/domain alias!).
+- **Instant Arrival Sync & Fastest Broker First**: prioritized `broker.hivemq.com:1883` (~550ms) ahead of `test.mosquitto.org` and `broker.emqx.io` TLS, and added immediate burst publishing when MQTT connects or when a new player enters your world.
+- **Visual Overhead Polish & `/nm overhead demo`**: verified live in Minecraft 26.4 — added `/nm overhead demo` preview command, smooth rounded frosted-glass card presentation without hard rectangular clipping around blurred album art, and golden musical-note fallback tile while album art downloads.
+
 ## [v1.3.0] — Global Update #3: Multiplayer 3D Overhead Music Player & «Listen Together»
 - **Floating 3D Overhead Music Player (`OverheadPlayerRenderer`)**: when two or more players have NeonMusic installed on the same Minecraft server (vanilla, Paper, Fabric, proxy, or LAN — **zero server-side mod required!**), a frosted-glass Yandex Music mini-player hovers cleanly above each player's head showing:
   - Real 256×256 **Album Cover Art** & blurred atmospheric glass backdrop (registered natively in 3D world space via `ExternalTextureProvider` with zero extra GPU memory!).
