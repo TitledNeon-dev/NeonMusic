@@ -483,7 +483,7 @@ public class MusicBrowserScreen extends Screen {
 		boolean idMatches = YandexMusicApi.stripAlbumId(active.id()).equals(lyrics.trackId());
 		int activeIdx = -1;
 		if (idMatches && active.id().equals(controller.audio().getPlayingTrackId())) {
-			long syncPos = controller.audio().getPositionMs() + controller.config().lyrics3dOffsetMs;
+			long syncPos = controller.audio().getPositionMs() + controller.config().getEffectiveLyricOffsetMs(active.id());
 			activeIdx = lyrics.findActiveLineIndex(syncPos);
 		}
 

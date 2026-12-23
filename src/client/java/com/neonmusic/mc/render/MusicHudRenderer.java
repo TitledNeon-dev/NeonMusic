@@ -638,7 +638,7 @@ public class MusicHudRenderer {
 		if (!track.id().equals(controller.audio().getPlayingTrackId())) return "";
 		if (!com.neonmusic.api.YandexMusicApi.stripAlbumId(track.id()).equals(lyr.trackId())) return "";
 		if (!lyr.synced() && !controller.config().lyrics3dIncludeUnsynced) return "";
-		int idx = lyr.findActiveLineIndex(posMs + controller.config().lyrics3dOffsetMs);
+		int idx = lyr.findActiveLineIndex(posMs + controller.config().getEffectiveLyricOffsetMs(track.id()));
 		if (idx < 0 || idx >= lyr.lines().size()) return "";
 		return lyr.lines().get(idx).text();
 	}

@@ -281,7 +281,7 @@ public class WorldLyricsManager {
 		}
 		lastAudioPosMs = rawPosMs;
 
-		long syncPosMs = rawPosMs + cfg.lyrics3dOffsetMs;
+		long syncPosMs = rawPosMs + cfg.getEffectiveLyricOffsetMs(track.id());
 		int lineIdx = lyrics.findActiveLineIndex(syncPosMs);
 		if (lineIdx < 0 || lineIdx >= lyrics.lines().size()) {
 			return;

@@ -289,7 +289,20 @@ public class NeonMusicClient implements ClientModInitializer {
 					int ms = IntegerArgumentType.getInteger(ctx, "ms");
 					config.lyrics3dOffsetMs = ms;
 					config.save();
-					hudRenderer.showToast("Синхронизация 3D-текста: " + (ms >= 0 ? "+" : "") + ms + " мс", 2200L);
+					hudRenderer.showToast("Глобальный сдвиг 3D-текста: " + (ms >= 0 ? "+" : "") + ms + " мс", 2200L);
+					return 1;
+				}))
+			)
+			.then(ClientCommands.literal("trackoffset")
+				.then(ClientCommands.argument("ms", IntegerArgumentType.integer(-1500, 1500)).executes(ctx -> {
+					var cur = controller.getCurrentTrack();
+					if (cur == null) {
+						hudRenderer.showToast("Нет активного трека", 1800L);
+						return 1;
+					}
+					int ms = IntegerArgumentType.getInteger(ctx, "ms");
+					config.setTrackOffsetMs(cur.id(), ms);
+					hudRenderer.showToast("Сдвиг для «" + cur.title() + "»: " + (ms == 0 ? "сброшен" : ((ms > 0 ? "+" : "") + ms + " мс")), 2600L);
 					return 1;
 				}))
 			)

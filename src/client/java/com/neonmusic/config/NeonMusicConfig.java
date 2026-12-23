@@ -8,7 +8,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Persistent JSON configuration for NeonMusic (saved in config/neonmusic.json).
@@ -123,6 +125,7 @@ public class NeonMusicConfig {
 	public boolean notifyOnTrackChange = false;
 	public boolean pauseOnGamePause = false;
 	public List<String> recentSearches = new ArrayList<>();
+	public Map<String, Integer> perTrackOffsets = new HashMap<>();
 
 	// HUD Player layout & style (normalized 0..1 anchor)
 	public boolean hudEnabled = true;
@@ -229,6 +232,7 @@ public class NeonMusicConfig {
 		if (lyrics3dColorTheme == null) lyrics3dColorTheme = LyricColorTheme.ALBUM;
 		if (eqPreset == null) eqPreset = EqPreset.FLAT;
 		if (recentSearches == null) recentSearches = new ArrayList<>();
+		if (perTrackOffsets == null) perTrackOffsets = new HashMap<>();
 		while (recentSearches.size() > 8) recentSearches.remove(recentSearches.size() - 1);
 
 		volume = clamp(volume, 0.0f, 1.0f);
@@ -283,6 +287,26 @@ public class NeonMusicConfig {
 
 	public Path getConfigDir() {
 		return filePath != null ? filePath.getParent() : null;
+	}
+
+	public int getEffectiveLyricOffsetMs(String trackId) {
+		int base = lyrics3dOffsetMs;
+		if (trackId == null || trackId.isBlank() || perTrackOffsets == null) return base;
+		String clean = com.neonmusic.api.YandexMusicApi.stripAlbumId(trackId);
+		return base + perTrackOffsets.getOrDefault(clean, 0);
+	}
+
+	public synchronized void setTrackOffsetMs(String trackId, int deltaMs) {
+		if (trackId == null || trackId.isBlank()) return;
+		if (perTrackOffsets == null) perTrackOffsets = new HashMap<>();
+		String clean = com.neonmusic.api.YandexMusicApi.stripAlbumId(trackId);
+		int clamped = Math.max(-1500, Math.min(1500, deltaMs));
+		if (clamped == 0) {
+			perTrackOffsets.remove(clean);
+		} else {
+			perTrackOffsets.put(clean, clamped);
+		}
+		save();
 	}
 
 	public synchronized void recordSearchQuery(String query) {
