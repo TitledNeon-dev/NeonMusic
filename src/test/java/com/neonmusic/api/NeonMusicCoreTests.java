@@ -374,4 +374,23 @@ class NeonMusicCoreTests {
 		assertEquals(6, com.neonmusic.lyrics.CustomTrackThemeStore.StudioPreset.values().length);
 		assertEquals(7, com.neonmusic.lyrics.CustomTrackThemeStore.Atmosphere.values().length);
 	}
+
+	@Test
+	void togglesMutePreservingPreviousVolume(@TempDir Path tempDir) {
+		NeonMusicConfig cfg = NeonMusicConfig.load(tempDir);
+		var ctrl = new com.neonmusic.audio.MusicPlayerController(cfg);
+		try {
+			ctrl.setVolume(0.72f);
+			assertFalse(ctrl.isMuted());
+			assertTrue(ctrl.toggleMute(), "First toggle must mute");
+			assertTrue(ctrl.isMuted());
+			assertEquals(0.0f, ctrl.audio().getVolume(), 0.001f);
+
+			assertFalse(ctrl.toggleMute(), "Second toggle must restore previous volume");
+			assertFalse(ctrl.isMuted());
+			assertEquals(0.72f, ctrl.audio().getVolume(), 0.001f);
+		} finally {
+			ctrl.shutdown();
+		}
+	}
 }

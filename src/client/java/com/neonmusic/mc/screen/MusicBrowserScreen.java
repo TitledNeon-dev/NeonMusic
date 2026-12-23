@@ -882,9 +882,13 @@ public class MusicBrowserScreen extends Screen {
 		RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.CUBE_3D, cubeX, cubeY, 12,
 			cfg.lyrics3dEnabled ? UiRenderHelper.YM_YELLOW : (cubeH ? 0xFFFFFFFF : UiRenderHelper.YM_TEXT_MUTED));
 
-		RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.VOLUME, volX - 15, volY - 4, 11, UiRenderHelper.YM_TEXT_MUTED);
+		boolean muted = controller.isMuted();
+		boolean muteH = mx >= volX - 18 && mx <= volX - 4 && my >= volY - 7 && my <= volY + 10;
+		RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.VOLUME, volX - 15, volY - 4, 11,
+			muted ? UiRenderHelper.YM_LIKE_RED : (muteH ? UiRenderHelper.YM_YELLOW : UiRenderHelper.YM_TEXT_MUTED));
 		boolean volH = mx >= volX - 4 && mx <= volX + volW + 4 && my >= volY - 6 && my <= volY + 10;
-		UiRenderHelper.drawProgressBar(g, volX, volY, volW, 3, audio.getVolume(), 0x33FFFFFF, UiRenderHelper.YM_TEXT, volH || draggingVolume);
+		UiRenderHelper.drawProgressBar(g, volX, volY, volW, 3, audio.getVolume(), 0x33FFFFFF,
+			muted ? UiRenderHelper.YM_LIKE_RED : UiRenderHelper.YM_TEXT, volH || draggingVolume);
 	}
 
 	private static void drawControlIcon(GuiGraphicsExtractor g, int x, int y, int size, RetinaUiAssets.Icon icon, int col, int mx, int my) {
@@ -1209,6 +1213,13 @@ public class MusicBrowserScreen extends Screen {
 				controller.config().lyrics3dEnabled = !controller.config().lyrics3dEnabled;
 				controller.config().save();
 				hudRenderer.showToast("3D-тексты в мире: " + (controller.config().lyrics3dEnabled ? "ВКЛ" : "ВЫКЛ"), 2200L);
+				return true;
+			}
+
+			if (mx >= volX - 18 && mx <= volX - 4 && my >= volY - 7 && my <= volY + 11) {
+				boolean nowMuted = controller.toggleMute();
+				hudRenderer.showVolumeOsd(controller.audio().getVolume());
+				if (nowMuted) hudRenderer.showToast("Звук приглушён (Mute)", 1500L);
 				return true;
 			}
 

@@ -584,24 +584,26 @@ public class MusicHudRenderer {
 	}
 
 	private String resolveContextLabel(TrackInfo track, boolean editorPreview) {
+		long sleepRem = controller.getSleepTimerRemainingSec();
+		String sleepPrefix = sleepRem > 0L ? ("Сон " + UiRenderHelper.formatTime(sleepRem * 1000L) + " • ") : "";
 		if (track == null && !editorPreview) {
-			return controller.isLoggedIn() ? "Яндекс Музыка" : "Войдите через [M]";
+			return sleepPrefix + (controller.isLoggedIn() ? "Яндекс Музыка" : "Войдите через [M]");
 		}
 		CustomTrackThemeStore.CustomThemeEntry activeCustom = activeCustomThemeSupplier.get();
 		if (activeCustom != null) {
-			return activeCustom.displayBadge();
+			return sleepPrefix + activeCustom.displayBadge();
 		}
 		SpecialTrackTheme activeSpecial = activeThemeSupplier.get();
 		if (activeSpecial != SpecialTrackTheme.NONE && !activeSpecial.displayBadge().isBlank()) {
-			return activeSpecial.displayBadge();
+			return sleepPrefix + activeSpecial.displayBadge();
 		}
 		if (controller.isWaveMode() || (editorPreview && track == null)) {
-			return "Моя волна";
+			return sleepPrefix + "Моя волна";
 		}
 		if (!controller.getCurrentContextName().isBlank()) {
-			return controller.getCurrentContextName();
+			return sleepPrefix + controller.getCurrentContextName();
 		}
-		return "Яндекс Музыка";
+		return sleepPrefix + "Яндекс Музыка";
 	}
 
 	public static void drawCoverArt(
@@ -752,11 +754,12 @@ public class MusicHudRenderer {
 		if (!hb.contains(mx, my)) return;
 
 		RetinaUiAssets.ensureInitialized();
-		// Sleek frosted dark hover overlay with 5 centered vector transport controls!
-		RetinaUiAssets.drawSmoothRoundedRect(g, hb.x(), hb.y(), hb.width(), hb.height(), 12, 0xCC0D0D12);
+		// Sleek frosted dark hover overlay with 5 centered vector transport controls + live seekbar & volume pill!
+		RetinaUiAssets.drawSmoothRoundedRect(g, hb.x(), hb.y(), hb.width(), hb.height(), 12, 0xD20D0D12);
 		RetinaUiAssets.drawSmoothRoundedBorder(g, hb.x(), hb.y(), hb.width(), hb.height(), 12, 0x66FFDB4D);
 
-		int cy = hb.y() + hb.height() / 2;
+		boolean hasSeek = track != null && track.durationMs() > 0L && hb.height() >= 34;
+		int cy = hb.y() + hb.height() / 2 - (hasSeek ? 4 : 0);
 		int cx = hb.x() + hb.width() / 2;
 		int step = Math.min(34, Math.max(22, hb.width() / 6));
 		boolean playing = controller.audio().isPlaying();
@@ -768,6 +771,26 @@ public class MusicHudRenderer {
 		drawMiniBtn(g, cx + step, cy, 18, liked ? RetinaUiAssets.Icon.HEART_FILLED : RetinaUiAssets.Icon.HEART_OUTLINE,
 			liked ? UiRenderHelper.YM_LIKE_RED : UiRenderHelper.YM_TEXT, mx, my, false);
 		drawMiniBtn(g, cx + step * 2, cy, 18, RetinaUiAssets.Icon.SLIDERS, UiRenderHelper.YM_YELLOW, mx, my, false);
+
+		// Compact live volume badge in top-right (wheel up/down adjusts volume!)
+		Minecraft mc = Minecraft.getInstance();
+		if (mc != null && mc.font != null && hb.width() >= 140) {
+			boolean muted = controller.isMuted();
+			String volLabel = muted ? "MUTE" : (Math.round(controller.audio().getVolume() * 100) + "%");
+			int volCol = muted ? UiRenderHelper.YM_LIKE_RED : UiRenderHelper.YM_YELLOW;
+			MutableComponent vc = UiRenderHelper.uiText(volLabel, volCol);
+			g.text(mc.font, vc, hb.x() + hb.width() - mc.font.width(vc) - 8, hb.y() + 5, volCol, false);
+		}
+
+		// Interactive clickable seekbar along bottom edge of hovered HUD!
+		if (hasSeek) {
+			int sbX = hb.x() + 10;
+			int sbW = Math.max(24, hb.width() - 20);
+			int sbY = hb.y() + hb.height() - 8;
+			boolean sbHover = mx >= sbX - 2 && mx <= sbX + sbW + 2 && my >= sbY - 5 && my <= sbY + 7;
+			float prog = Math.min(1.0f, (float) controller.audio().getPositionMs() / Math.max(1L, track.durationMs()));
+			UiRenderHelper.drawProgressBar(g, sbX, sbY, sbW, sbHover ? 4 : 3, prog, 0x38FFFFFF, UiRenderHelper.YM_YELLOW, sbHover);
+		}
 	}
 
 	private static void drawMiniBtn(GuiGraphicsExtractor g, int cx, int cy, int diam, RetinaUiAssets.Icon icon, int iconCol, int mx, int my, boolean yellowFill) {
@@ -787,12 +810,29 @@ public class MusicHudRenderer {
 		double mx = event.x(), my = event.y();
 		if (!hb.contains(mx, my)) return false;
 
-		int cy = hb.y() + hb.height() / 2;
+		TrackInfo track = controller.getCurrentTrack();
+		boolean hasSeek = track != null && track.durationMs() > 0L && hb.height() >= 34;
+
+		// Clickable seekbar along bottom edge of HUD when Chat is open
+		if (hasSeek) {
+			int sbX = hb.x() + 10;
+			int sbW = Math.max(24, hb.width() - 20);
+			int sbY = hb.y() + hb.height() - 8;
+			if (mx >= sbX - 2 && mx <= sbX + sbW + 2 && my >= sbY - 5 && my <= sbY + 7) {
+				double ratio = Math.max(0.0, Math.min(1.0, (mx - sbX) / Math.max(1.0, sbW)));
+				long targetMs = Math.round(ratio * track.durationMs());
+				controller.seekToMs(targetMs);
+				showToast("Перемотка: " + UiRenderHelper.formatTime(targetMs), 1500L);
+				return true;
+			}
+		}
+
+		int cy = hb.y() + hb.height() / 2 - (hasSeek ? 4 : 0);
 		int cx = hb.x() + hb.width() / 2;
 		int step = Math.min(34, Math.max(22, hb.width() / 6));
 		int hitR = Math.max(11, step / 2);
 
-		if (Math.abs(my - cy) <= 18) {
+		if (Math.abs(my - cy) <= 16) {
 			if (Math.abs(mx - (cx - step * 2)) <= hitR) { controller.previousTrack(); return true; }
 			if (Math.abs(mx - (cx - step)) <= hitR) { controller.togglePlayPause(); return true; }
 			if (Math.abs(mx - cx) <= hitR) { controller.nextTrack(); return true; }

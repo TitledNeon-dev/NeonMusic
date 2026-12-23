@@ -240,6 +240,20 @@ public class NeonMusicClient implements ClientModInitializer {
 				hudRenderer.showToast("Скопировано: " + cur.title(), 2400L);
 				return 1;
 			}))
+			.then(ClientCommands.literal("mute").executes(ctx -> {
+				boolean nowMuted = controller.toggleMute();
+				hudRenderer.showVolumeOsd(controller.audio().getVolume());
+				hudRenderer.showToast(nowMuted ? "Звук выключен (Mute)" : "Звук включён: " + Math.round(controller.audio().getVolume() * 100) + "%", 1800L);
+				return 1;
+			}))
+			.then(ClientCommands.literal("now").executes(ctx -> {
+				sendNowPlayingCardToChat();
+				return 1;
+			}))
+			.then(ClientCommands.literal("np").executes(ctx -> {
+				sendNowPlayingCardToChat();
+				return 1;
+			}))
 			.then(ClientCommands.literal("lyrics").executes(ctx -> {
 				config.lyrics3dEnabled = !config.lyrics3dEnabled;
 				config.save();
@@ -535,6 +549,59 @@ public class NeonMusicClient implements ClientModInitializer {
 
 		McCompat.sendClientChat(header.append(desc).append(webLink).append(inGameBtn).append(hudBtn));
 		hudRenderer.showToast("Войдите в Яндекс Музыку — ссылка в чате или нажмите [M]", 6500L);
+	}
+
+	private void sendNowPlayingCardToChat() {
+		var cur = controller.getCurrentTrack();
+		if (cur == null) {
+			hudRenderer.showToast("Сейчас ничего не играет", 1800L);
+			return;
+		}
+		long pos = controller.audio().getPositionMs();
+		long dur = Math.max(1L, cur.durationMs());
+		String timeStr = UiRenderHelper.formatTime(pos) + " / " + UiRenderHelper.formatTime(dur);
+
+		String themeBadge = "";
+		var custom = lyricsManager.getActiveCustomTheme();
+		if (custom != null) {
+			themeBadge = "  [" + custom.displayBadge() + "]";
+		} else {
+			SpecialTrackTheme st = SpecialTrackTheme.detect(cur);
+			if (st != SpecialTrackTheme.NONE) {
+				themeBadge = "  [" + st.displayBadge() + "]";
+			}
+		}
+
+		URI shareUri;
+		try {
+			shareUri = URI.create(cur.shareUrl());
+		} catch (Exception e) {
+			shareUri = URI.create("https://music.yandex.ru");
+		}
+
+		MutableComponent card = Component.literal("♪ Сейчас играет: ")
+			.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF).withBold(true))
+			.append(Component.literal(cur.title() + " — " + cur.artistsDisplay())
+				.setStyle(Style.EMPTY.withColor(0xF5F5F7).withBold(false)))
+			.append(Component.literal("  (" + timeStr + ")" + themeBadge + "\n")
+				.setStyle(Style.EMPTY.withColor(0xA6A6B8)))
+			.append(Component.literal("[Открыть в Яндексе]")
+				.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF).withUnderlined(true)
+					.withClickEvent(new ClickEvent.OpenUrl(shareUri))
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal(cur.shareUrl())))))
+			.append(Component.literal("  [Скопировать]")
+				.setStyle(Style.EMPTY.withColor(0x5EE7FF)
+					.withClickEvent(new ClickEvent.RunCommand("/nm share"))
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal("Скопировать ссылку в буфер")))))
+			.append(Component.literal("  [Волна по треку]")
+				.setStyle(Style.EMPTY.withColor(0x39D98A)
+					.withClickEvent(new ClickEvent.RunCommand("/nm radio"))
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal("Запустить похожие треки")))))
+			.append(Component.literal("  [HUD]")
+				.setStyle(Style.EMPTY.withColor(0xB9B9D4)
+					.withClickEvent(new ClickEvent.RunCommand("/nm hud"))
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal("Открыть редактор HUD и 3D-тем")))));
+		McCompat.sendClientChat(card);
 	}
 
 	public CustomTrackThemeStore getCustomThemes() {

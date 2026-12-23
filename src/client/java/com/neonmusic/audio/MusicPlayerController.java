@@ -65,6 +65,8 @@ public class MusicPlayerController {
 	private volatile long nextReconnectAttemptMs = 0L;
 	private volatile int reconnectBackoffSec = 10;
 	private volatile long sleepTimerEndsAtMs = 0L;
+	private volatile boolean muted = false;
+	private volatile float preMuteVolume = 0.65f;
 
 	// Cached library
 	private final List<TrackInfo> likedTracks = new CopyOnWriteArrayList<>();
@@ -566,8 +568,34 @@ public class MusicPlayerController {
 
 	public void setVolume(float volume) {
 		float clamped = Math.max(0.0f, Math.min(1.0f, volume));
+		if (clamped > 0.001f) {
+			muted = false;
+			preMuteVolume = clamped;
+		}
 		config.volume = clamped;
 		audio.setVolume(clamped);
+	}
+
+	public boolean isMuted() {
+		return muted || audio.getVolume() <= 0.001f;
+	}
+
+	public boolean toggleMute() {
+		if (!muted && audio.getVolume() > 0.001f) {
+			preMuteVolume = audio.getVolume();
+			muted = true;
+			config.volume = 0.0f;
+			audio.setVolume(0.0f);
+			config.save();
+			return true;
+		} else {
+			float restore = preMuteVolume > 0.02f ? preMuteVolume : 0.65f;
+			muted = false;
+			config.volume = restore;
+			audio.setVolume(restore);
+			config.save();
+			return false;
+		}
 	}
 
 	public void setBassBoost(float boost) {

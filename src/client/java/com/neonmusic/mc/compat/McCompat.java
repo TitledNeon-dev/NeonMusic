@@ -37,9 +37,14 @@ public final class McCompat {
 		return (mc != null && mc.gui != null) ? mc.gui.screen() : null;
 	}
 
+	/**
+	 * Returns true ONLY when the player explicitly toggled the F3 debug screen open!
+	 * NOTE: Never use mc.getDebugOverlay().showDebugScreen() in MC 26.4 — Mojang changed it to return true
+	 * whenever ANY ALWAYS_ON debug entry (e.g. FPS counter) is enabled, which hides the HUD permanently.
+	 */
 	public static boolean isDebugOverlayVisible() {
 		Minecraft mc = Minecraft.getInstance();
-		return mc != null && mc.getDebugOverlay() != null && mc.getDebugOverlay().showDebugScreen();
+		return mc != null && mc.debugEntries != null && mc.debugEntries.isOverlayVisible();
 	}
 
 	public static void setClipboard(String text) {

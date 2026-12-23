@@ -2,6 +2,14 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.2.1] — F3 Overlay Fix, Click-to-Mute, Chat HUD Seekbar & `/nm now` Card
+- **Fixed F3 Auto-Hide Bug (`McCompat.isDebugOverlayVisible`)**: Minecraft 26.4's `DebugScreenOverlay.showDebugScreen()` returns `true` permanently whenever any `ALWAYS_ON` F3+F6 entry (such as FPS) is enabled, causing the HUD player to hide at all times. Switched cleanly to `mc.debugEntries.isOverlayVisible()`, which tracks ONLY whether the F3 screen itself is toggled open!
+- **Interactive Chat-HUD Seekbar & Live Volume Badge**: hovering the HUD while Chat (`T`) is open now displays a clickable progress bar along the bottom edge for instant seeking plus a live volume / `MUTE` indicator in the corner.
+- **1-Click Mute / Unmute**: click the speaker icon in the bottom player bar or run `/nm mute` to toggle mute while remembering and restoring your exact previous volume.
+- **Rich Local Now-Playing Card (`/nm now` / `/nm np`)**: prints a local clickable track summary card in chat with timestamp, active 3D theme badge, Yandex Music link, copy button, track radio, and HUD studio shortcut.
+- **Live Sleep Timer HUD Badge**: displays remaining sleep timer countdown (`Сон 14:22 • ...`) directly in the HUD context line while active.
+- Expanded automated test suite to **20 JUnit tests**.
+
 ## [v1.2.0] — Global Update #2: Custom Theme Studio & Future-Proof MC Compat Layer
 - **Custom 3D Track Theme Studio (`CustomTrackThemeStore`)**: assign custom 3D motion physics, any of 24 3D volumetric props, stage lighting effects, and personal client-only world atmospheres (`SNOW`, `CHERRY`, `RAIN`, `EMBERS`, `SPARKS`, `STARLIGHT`) to **any track in Yandex Music**, persisted in `config/neonmusic_custom_themes.json`.
 - **In-Game Studio UI & Commands**: added 6 1-click templates (`cyber`, `winter`, `rust`, `sakura`, `luxury`, `glitch`) + per-property toggles in `H` → `3D-текст` and `/nm theme <preset|clear|custom ...>`.
