@@ -203,4 +203,24 @@ class NeonMusicCoreTests {
 		assertEquals(2, migrated.recentSearches.size());
 		assertEquals("nirvana", migrated.recentSearches.get(0));
 	}
+
+	@Test
+	void exportsAndImportsStyleProfileWithoutLeakingToken(@TempDir Path tempDir) {
+		NeonMusicConfig src = NeonMusicConfig.load(tempDir);
+		src.yandexToken = "y0_SUPER_SECRET_TOKEN";
+		src.hudStyle = NeonMusicConfig.HudStyle.VINYL_DISC;
+		src.lyrics3dMaxActive = 40;
+		src.bassBoost = 0.65f;
+
+		String exported = src.exportStyleProfileJson();
+		assertFalse(exported.contains("SUPER_SECRET_TOKEN"), "Exported style JSON must NEVER leak yandexToken!");
+
+		NeonMusicConfig dst = new NeonMusicConfig();
+		dst.yandexToken = "y0_OTHER_USER_TOKEN";
+		assertTrue(dst.importStyleProfileJson(exported));
+		assertEquals("y0_OTHER_USER_TOKEN", dst.yandexToken, "Import must preserve local token!");
+		assertEquals(NeonMusicConfig.HudStyle.VINYL_DISC, dst.hudStyle);
+		assertEquals(40, dst.lyrics3dMaxActive);
+		assertEquals(0.65f, dst.bassBoost, 0.001f);
+	}
 }

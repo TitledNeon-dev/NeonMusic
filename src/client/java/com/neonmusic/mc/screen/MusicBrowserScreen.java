@@ -104,6 +104,7 @@ public class MusicBrowserScreen extends Screen {
 
 	private boolean draggingSeek = false;
 	private boolean draggingVolume = false;
+	private boolean showHelpOverlay = false;
 
 	private int winX, winY, winW, winH;
 	private int sideW = 138;
@@ -198,6 +199,9 @@ public class MusicBrowserScreen extends Screen {
 		renderSidebar(g);
 		renderMainContent(g, active, coverEntry, accent, accent2, beat);
 		renderBottomPlayerBar(g, active, coverEntry, accent, accent2);
+		if (showHelpOverlay) {
+			renderHotkeysModal(g);
+		}
 
 		super.extractRenderState(g);
 	}
@@ -219,6 +223,14 @@ public class MusicBrowserScreen extends Screen {
 		RetinaUiAssets.drawCircle(g, winX + 15, winY + 34, 5, dotCol);
 		g.text(this.font, UiRenderHelper.fitUiText(this.font, accName, sideW - 36, UiRenderHelper.YM_TEXT_MUTED),
 			winX + 23, winY + 32, UiRenderHelper.YM_TEXT_MUTED, false);
+
+		// Clean `?` Hotkey Cheatsheet button in top-right of sidebar
+		int helpX = winX + sideW - 22;
+		int helpY = winY + 12;
+		boolean helpH = mx >= helpX && mx <= helpX + 15 && my >= helpY && my <= helpY + 15;
+		RetinaUiAssets.drawCircle(g, helpX, helpY, 15, (showHelpOverlay || helpH) ? UiRenderHelper.YM_YELLOW : 0xFF1F1F26);
+		g.text(this.font, UiRenderHelper.uiText("?", (showHelpOverlay || helpH) ? 0xFF111114 : UiRenderHelper.YM_TEXT_MUTED),
+			helpX + 5, helpY + 4, (showHelpOverlay || helpH) ? 0xFF111114 : UiRenderHelper.YM_TEXT_MUTED, false);
 
 		// 8 crisp navigation tabs
 		int tabY = winY + 46;
@@ -796,8 +808,46 @@ public class MusicBrowserScreen extends Screen {
 		RetinaUiAssets.drawIcon(g, icon, x, y, size, hover ? 0xFFFFFFFF : col);
 	}
 
+	private void renderHotkeysModal(GuiGraphicsExtractor g) {
+		g.fill(winX, winY, winX + winW, winY + winH, 0xBB050508);
+		int mw = Math.min(340, winW - 40);
+		int mh = 198;
+		int mx0 = winX + (winW - mw) / 2;
+		int my0 = winY + (winH - mh) / 2;
+
+		RetinaUiAssets.drawSmoothRoundedRect(g, mx0, my0, mw, mh, 14, 0xFA14141A);
+		RetinaUiAssets.drawSmoothRoundedBorder(g, mx0, my0, mw, mh, 14, 0x55FFDB4D);
+		g.text(this.font, UiRenderHelper.uiText("Горячие клавиши и команды NeonMusic", UiRenderHelper.YM_YELLOW),
+			mx0 + 16, my0 + 14, UiRenderHelper.YM_YELLOW, false);
+
+		String[][] rows = {
+			{"[M] / [H]", "Открыть хаб / Редактор HUD и 3D-текста"},
+			{"[K] / [Space]", "Пауза / Воспроизведение"},
+			{"[ [ ] / [ ] ]", "Предыдущий / Следующий трек"},
+			{"[L] / [O]", "Лайк треку / Вкл-Выкл 3D-текст"},
+			{"[=] / [-]", "Громкость +5% / -5% (OSD)"},
+			{"ПКМ по треку", "Добавить трек «Играть следующим»"},
+			{"Чат [T] + HUD", "Кнопки на плеере + колёсико громкости"},
+			{"/nm play <текст>", "Найти и сразу включить трек из чата"},
+			{"/nm radio", "Запустить «Волну по текущему треку»"},
+			{"/nm preview <тема>", "Превью любой из 23 кастомных 3D-тем"}
+		};
+		int ry = my0 + 34;
+		for (String[] r : rows) {
+			g.text(this.font, UiRenderHelper.uiText(r[0], UiRenderHelper.YM_YELLOW), mx0 + 16, ry, UiRenderHelper.YM_YELLOW, false);
+			g.text(this.font, UiRenderHelper.fitUiText(this.font, r[1], mw - 122, UiRenderHelper.YM_TEXT), mx0 + 114, ry, UiRenderHelper.YM_TEXT, false);
+			ry += 14;
+		}
+		g.text(this.font, UiRenderHelper.uiText("Кликните в любом месте, чтобы закрыть", UiRenderHelper.YM_TEXT_DIM),
+			mx0 + 16, my0 + mh - 18, UiRenderHelper.YM_TEXT_DIM, false);
+	}
+
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (showHelpOverlay) {
+			showHelpOverlay = false;
+			return true;
+		}
 		if (super.mouseClicked(event, doubleClick)) {
 			return true;
 		}
@@ -821,6 +871,13 @@ public class MusicBrowserScreen extends Screen {
 		}
 
 		if (!event.isLeftMouse()) return false;
+
+		// 0. Hotkey Cheatsheet `?` toggle
+		int helpX = winX + sideW - 22, helpY = winY + 12;
+		if (mx >= helpX - 2 && mx <= helpX + 17 && my >= helpY - 2 && my <= helpY + 17) {
+			showHelpOverlay = !showHelpOverlay;
+			return true;
+		}
 
 		// 1. Sidebar 8 tabs
 		int tabY = winY + 46;

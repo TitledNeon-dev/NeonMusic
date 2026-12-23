@@ -323,6 +323,71 @@ public class NeonMusicConfig {
 		pauseOnGamePause = false;
 	}
 
+	/**
+	 * Exports shareable HUD + 3D + Audio settings JSON while strictly stripping yandexToken & personal search history!
+	 */
+	public String exportStyleProfileJson() {
+		NeonMusicConfig copy = GSON.fromJson(GSON.toJson(this), NeonMusicConfig.class);
+		if (copy == null) return "{}";
+		copy.yandexToken = "";
+		copy.recentSearches = new ArrayList<>();
+		return GSON.toJson(copy);
+	}
+
+	/**
+	 * Imports a shared HUD + 3D style JSON profile while strictly preserving the local user's token & search history.
+	 */
+	public boolean importStyleProfileJson(String rawJson) {
+		if (rawJson == null || rawJson.isBlank()) return false;
+		try {
+			NeonMusicConfig in = GSON.fromJson(rawJson, NeonMusicConfig.class);
+			if (in == null) return false;
+			this.hudEnabled = in.hudEnabled;
+			this.hudXPercent = in.hudXPercent;
+			this.hudYPercent = in.hudYPercent;
+			this.hudScale = in.hudScale;
+			this.hudWidth = in.hudWidth;
+			this.hudOpacity = in.hudOpacity;
+			this.hudCornerRadius = in.hudCornerRadius;
+			this.hudStyle = in.hudStyle;
+			this.hudUseBlurredBackdrop = in.hudUseBlurredBackdrop;
+			this.hudAlbumGlow = in.hudAlbumGlow;
+			this.hudAudioVisualizer = in.hudAudioVisualizer;
+			this.hudShowLyricsPreview = in.hudShowLyricsPreview;
+			this.hudShowWhenIdle = in.hudShowWhenIdle;
+			this.hudMarqueeScroll = in.hudMarqueeScroll;
+			this.hudWinterFrostOverlay = in.hudWinterFrostOverlay;
+			this.lyrics3dEnabled = in.lyrics3dEnabled;
+			this.lyrics3dMode = in.lyrics3dMode;
+			this.lyrics3dFont = in.lyrics3dFont;
+			this.lyrics3dColorTheme = in.lyrics3dColorTheme;
+			this.lyrics3dScale = in.lyrics3dScale;
+			this.lyrics3dDistance = in.lyrics3dDistance;
+			this.lyrics3dHeightOffset = in.lyrics3dHeightOffset;
+			this.lyrics3dLateralSpread = in.lyrics3dLateralSpread;
+			this.lyrics3dExtrusionLayers = in.lyrics3dExtrusionLayers;
+			this.lyrics3dExtrusionDepth = in.lyrics3dExtrusionDepth;
+			this.lyrics3dLifetimeSeconds = in.lyrics3dLifetimeSeconds;
+			this.lyrics3dFadeOutSeconds = in.lyrics3dFadeOutSeconds;
+			this.lyrics3dDriftSpeed = in.lyrics3dDriftSpeed;
+			this.lyrics3dOffsetMs = in.lyrics3dOffsetMs;
+			this.lyrics3dBeatPulse = in.lyrics3dBeatPulse;
+			this.lyrics3dSparkles = in.lyrics3dSparkles;
+			this.lyrics3dSpecialAnimations = in.lyrics3dSpecialAnimations;
+			this.lyrics3dAtmosphericEffects = in.lyrics3dAtmosphericEffects;
+			this.lyrics3dIncludeUnsynced = in.lyrics3dIncludeUnsynced;
+			this.lyrics3dDoubleSidedReadable = in.lyrics3dDoubleSidedReadable;
+			this.lyrics3dMaxActive = in.lyrics3dMaxActive;
+			this.lyrics3dAdaptiveLod = in.lyrics3dAdaptiveLod;
+			this.bassBoost = in.bassBoost;
+			clampAll();
+			save();
+			return true;
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
 	private static float clamp(float v, float min, float max) {
 		if (Float.isNaN(v)) return min;
 		return Math.max(min, Math.min(max, v));

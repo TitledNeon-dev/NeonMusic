@@ -252,6 +252,24 @@ public class HudEditorScreen extends Screen {
 		audioItems.add(new ToggleSpec("Пауза при паузе мира (ESC)", "Ставить трек на паузу при открытии меню паузы", () -> c.pauseOnGamePause ? "ВКЛ" : "ВЫКЛ",
 			() -> c.pauseOnGamePause, () -> c.pauseOnGamePause = !c.pauseOnGamePause));
 
+		audioItems.add(new SectionHeader("Профиль настроек (без токена)"));
+		audioItems.add(new ActionRowSpec(List.of(
+			new ActionBtn("Экспорт JSON", "Скопировать настройки HUD и 3D в буфер (токен не включается!)", () -> {
+				Minecraft.getInstance().keyboardHandler.setClipboard(c.exportStyleProfileJson());
+				hudRenderer.showToast("Профиль настроек скопирован в буфер!", 2600L);
+			}),
+			new ActionBtn("Импорт JSON", "Применить скопированный профиль из буфера (аккаунт сохранится)", () -> {
+				String clip = Minecraft.getInstance().keyboardHandler.getClipboard();
+				boolean ok = c.importStyleProfileJson(clip);
+				if (ok) {
+					controller.setBassBoost(c.bassBoost);
+					hudRenderer.showToast("Профиль успешно импортирован!", 2600L);
+				} else {
+					hudRenderer.showToast("В буфере нет корректного профиля NeonMusic", 2600L);
+				}
+			})
+		)));
+
 		audioItems.add(new SectionHeader("Интерфейс и сброс"));
 		audioItems.add(new ToggleSpec("Тост при смене трека", "Всплывающее уведомление сверху при переключении песни", () -> c.notifyOnTrackChange ? "ВКЛ" : "ВЫКЛ",
 			() -> c.notifyOnTrackChange, () -> c.notifyOnTrackChange = !c.notifyOnTrackChange));
