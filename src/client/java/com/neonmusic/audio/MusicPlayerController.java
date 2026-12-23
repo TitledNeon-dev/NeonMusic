@@ -103,6 +103,7 @@ public class MusicPlayerController {
 		this.audio = new Mp3AudioEngine();
 		this.audio.setVolume(config.volume);
 		this.audio.setBassBoost(config.bassBoost);
+		applyEqPreset(config.eqPreset);
 		this.history = new ListeningHistoryStore(config.getConfigDir());
 		this.executor = Executors.newCachedThreadPool(r -> {
 			Thread t = new Thread(r, "NeonMusic-Worker");
@@ -488,6 +489,12 @@ public class MusicPlayerController {
 		float clamped = Math.max(0.0f, Math.min(1.0f, boost));
 		config.bassBoost = clamped;
 		audio.setBassBoost(clamped);
+	}
+
+	public void applyEqPreset(NeonMusicConfig.EqPreset preset) {
+		NeonMusicConfig.EqPreset p = preset != null ? preset : NeonMusicConfig.EqPreset.FLAT;
+		config.eqPreset = p;
+		audio.setEqGains(p.lowGain(), p.midGain(), p.highGain());
 	}
 
 	public synchronized void playNextInQueue(TrackInfo track) {

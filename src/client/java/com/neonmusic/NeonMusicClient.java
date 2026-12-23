@@ -13,6 +13,7 @@ import com.neonmusic.mc.render.MusicHudRenderer;
 import com.neonmusic.mc.render.RetinaUiAssets;
 import com.neonmusic.mc.render.UiRenderHelper;
 import com.neonmusic.mc.render.WorldLyricsRenderer;
+import com.neonmusic.mc.render.WorldSpectrumVisualizer;
 import com.neonmusic.mc.screen.HudEditorScreen;
 import com.neonmusic.mc.screen.MusicBrowserScreen;
 import com.neonmusic.mc.screen.YandexLoginScreen;
@@ -105,7 +106,7 @@ public class NeonMusicClient implements ClientModInitializer {
 				String url = track.coverUrl(200);
 				if (url != null) covers.getOrLoad(url);
 				if (config.notifyOnTrackChange) {
-					hudRenderer.showToast(track.title() + " — " + track.artistsDisplay(), 2800L);
+					hudRenderer.showTrackBanner(track);
 				}
 			}
 		});
@@ -152,8 +153,11 @@ public class NeonMusicClient implements ClientModInitializer {
 			hudRenderer::renderHudOverlay
 		);
 
-		// True 3D Volumetric World-Space Lyrics
-		LevelRenderEvents.COLLECT_SUBMITS.register(lyricsRenderer::collectWorldLyrics);
+		// True 3D Volumetric World-Space Lyrics + 3D Holographic Audio Spectrum Ring (v1.1.0)
+		LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> {
+			WorldSpectrumVisualizer.collectSpectrumRing(ctx, controller, covers);
+			lyricsRenderer.collectWorldLyrics(ctx);
+		});
 
 		// Interactive HUD hover controls + mouse-wheel volume when Chat (T) is open!
 		ScreenEvents.AFTER_INIT.register((client, screen, sw, sh) -> {
@@ -252,6 +256,19 @@ public class NeonMusicClient implements ClientModInitializer {
 					return 1;
 				}))
 			)
+			.then(ClientCommands.literal("eq").executes(ctx -> {
+				NeonMusicConfig.EqPreset next = config.eqPreset.next();
+				controller.applyEqPreset(next);
+				config.save();
+				hudRenderer.showToast("Эквалайзер: " + next.label(), 2200L);
+				return 1;
+			}))
+			.then(ClientCommands.literal("ring").executes(ctx -> {
+				config.world3dSpectrumRing = !config.world3dSpectrumRing;
+				config.save();
+				hudRenderer.showToast("3D-кольцо спектра: " + (config.world3dSpectrumRing ? "ВКЛ" : "ВЫКЛ"), 2200L);
+				return 1;
+			}))
 			.then(ClientCommands.literal("seek")
 				.then(ClientCommands.argument("seconds", IntegerArgumentType.integer(0, 7200)).executes(ctx -> {
 					int sec = IntegerArgumentType.getInteger(ctx, "seconds");

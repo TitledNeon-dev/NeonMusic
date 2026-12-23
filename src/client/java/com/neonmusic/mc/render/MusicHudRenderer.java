@@ -36,8 +36,11 @@ public class MusicHudRenderer {
 
 	private volatile String toastText = "";
 	private volatile long toastUntilMs = 0L;
+	private volatile TrackInfo bannerTrack = null;
+	private volatile long bannerUntilMs = 0L;
 	private volatile float osdVolume = 0.65f;
 	private volatile long volumeOsdUntilMs = 0L;
+	private final float[] spectrumPeaks = new float[16];
 
 	// Smooth animation state
 	private int smoothAccent = UiRenderHelper.YM_YELLOW;
@@ -61,6 +64,12 @@ public class MusicHudRenderer {
 		this.toastUntilMs = System.currentTimeMillis() + Math.max(1500L, durationMs);
 	}
 
+	public void showTrackBanner(TrackInfo track) {
+		if (track == null) return;
+		this.bannerTrack = track;
+		this.bannerUntilMs = System.currentTimeMillis() + 3400L;
+	}
+
 	public void showVolumeOsd(float volume) {
 		this.osdVolume = Math.max(0.0f, Math.min(1.0f, volume));
 		this.volumeOsdUntilMs = System.currentTimeMillis() + 1700L;
@@ -74,6 +83,7 @@ public class MusicHudRenderer {
 			case COMPACT -> 46.0f;
 			case GLASS_PILL -> 38.0f;
 			case VINYL_DISC -> cfg.hudShowLyricsPreview ? 74.0f : 62.0f;
+			case SPECTRUM_BAR -> 64.0f;
 		};
 		float scale = cfg.hudScale;
 		int scaledW = Math.max(40, Math.round(baseW * scale));
@@ -101,6 +111,7 @@ public class MusicHudRenderer {
 		}
 
 		renderVolumeOsd(g, mc.font, g.guiWidth());
+		renderTrackChangeBanner(g, mc.font, g.guiWidth());
 		renderToast(g, mc.font, g.guiWidth());
 
 		if (!cfg.hudEnabled) {
@@ -189,6 +200,7 @@ public class MusicHudRenderer {
 			case COMPACT -> renderCompactBar(g, font, bounds, w, h, opacity, track, coverEntry, accent, accent2, beat, bands, isBuffering, editorPreview);
 			case GLASS_PILL -> renderDynamicPill(g, font, bounds, w, h, opacity, track, coverEntry, accent, accent2, beat, bands, isBuffering, editorPreview);
 			case VINYL_DISC -> renderVinylCard(g, font, bounds, w, h, opacity, track, coverEntry, accent, accent2, beat, bands, isPlaying, isBuffering, editorPreview);
+			case SPECTRUM_BAR -> renderSpectrumBarCard(g, font, bounds, w, h, opacity, track, coverEntry, accent, accent2, beat, bands, isBuffering, editorPreview);
 		}
 
 		g.pose().popMatrix();
@@ -442,6 +454,65 @@ public class MusicHudRenderer {
 	}
 
 	/**
+	 * 5th HUD Style (Global Update v1.1.0): Wide 16-band real-time Goertzel DFT Spectrum Bar with peak-hold caps!
+	 */
+	private void renderSpectrumBarCard(
+		GuiGraphicsExtractor g, Font font, HudBounds bounds, int w, int h, float opacity,
+		TrackInfo track, CoverTextureManager.CoverEntry cover,
+		int accent, int accent2, float beat, float[] bands,
+		boolean isBuffering, boolean editorPreview
+	) {
+		NeonMusicConfig cfg = controller.config();
+		int radius = cfg.hudCornerRadius;
+		if (cfg.hudAlbumGlow) {
+			RetinaUiAssets.drawRadialGlow(g, w / 2, h / 2, w / 2 + 12, 34, UiRenderHelper.withAlpha(accent, Math.round((30 + beat * 36) * opacity)));
+		}
+		if (cfg.hudUseBlurredBackdrop && cover != null && cover.blurredBackdrop() != null) {
+			RetinaUiAssets.blitFull(g, cover.blurredBackdrop(), 0, 0, w, h, UiRenderHelper.withAlpha(0xFFFFFF, opacity));
+		} else {
+			RetinaUiAssets.drawSmoothRoundedRect(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0x101016, opacity));
+			RetinaUiAssets.drawSmoothRoundedBorder(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0xFFFFFF, 0.12f * opacity));
+		}
+
+		// Top row: cover + title/artist + timestamps
+		drawCoverArt(g, 8, 7, 26, cover, accent, accent2);
+		int tx = 40;
+		int tw = w - tx - 44;
+		String title = track != null ? track.title() : (editorPreview ? "Звёздное лето" : "Спектр-бар");
+		String artist = track != null ? track.artistsDisplay() : (editorPreview ? "16-полосный Goertzel DFT" : "Нажмите [M]");
+		drawMarqueeText(g, font, bounds, title, tx, 8, tw, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll);
+		drawMarqueeText(g, font, bounds, artist, tx, 20, tw, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll);
+
+		long posMs = track != null ? controller.audio().getPositionMs() : (editorPreview ? 84_000L : 0L);
+		long durMs = track != null ? Math.max(1L, track.durationMs()) : (editorPreview ? 215_000L : 1L);
+		MutableComponent timeC = UiRenderHelper.uiText(UiRenderHelper.formatTime(posMs), UiRenderHelper.YM_YELLOW);
+		g.text(font, timeC, w - 8 - font.width(timeC), 14, UiRenderHelper.YM_YELLOW, false);
+
+		// Full-width 16-band dancing spectrum with smooth peak caps!
+		int spX = 8, spY = 36, spW = w - 16, spH = 19;
+		int bars = Math.min(16, bands.length);
+		int gap = 2;
+		int barW = Math.max(2, (spW - gap * (bars - 1)) / bars);
+		for (int i = 0; i < bars; i++) {
+			float lvl = bands[i];
+			if (lvl > spectrumPeaks[i]) spectrumPeaks[i] = lvl;
+			else spectrumPeaks[i] = Math.max(lvl, spectrumPeaks[i] - 0.015f);
+
+			int bh = Math.max(2, Math.round(2 + lvl * (spH - 3)));
+			int bx = spX + i * (barW + gap);
+			int by = spY + spH - bh;
+			int col = UiRenderHelper.lerpColor(UiRenderHelper.YM_YELLOW, accent, (float) i / Math.max(1, bars - 1));
+			RetinaUiAssets.drawSmoothRoundedRect(g, bx, by, barW, bh, 1, col);
+
+			int peakY = spY + spH - Math.max(2, Math.round(2 + spectrumPeaks[i] * (spH - 3))) - 2;
+			RetinaUiAssets.drawSmoothRoundedRect(g, bx, Math.max(spY, peakY), barW, 2, 1, 0xCCFFFFFF);
+		}
+
+		float progress = track != null || editorPreview ? Math.min(1.0f, (float) posMs / durMs) : 0.0f;
+		drawProgressOrShimmer(g, 8, h - 5, w - 16, 2, progress, isBuffering, UiRenderHelper.YM_YELLOW);
+	}
+
+	/**
 	 * Smoothly scrolls overflowing text back-and-forth with cozy pauses at both ends (like Yandex/Apple Music).
 	 */
 	private static void drawMarqueeText(
@@ -595,6 +666,39 @@ public class MusicHudRenderer {
 		UiRenderHelper.drawProgressBar(g, barX, y + 11, Math.max(30, barW), 4, osdVolume,
 			UiRenderHelper.withAlpha(0xFFFFFF, 0.22f * alpha), UiRenderHelper.withAlpha(UiRenderHelper.YM_YELLOW, alpha), false);
 		g.text(font, pctC, x + boxW - 10 - pctW, y + 9, UiRenderHelper.withAlpha(UiRenderHelper.YM_TEXT, alpha), false);
+	}
+
+	private void renderTrackChangeBanner(GuiGraphicsExtractor g, Font font, int screenW) {
+		long now = System.currentTimeMillis();
+		TrackInfo t = bannerTrack;
+		if (t == null || now >= bannerUntilMs) return;
+		long elapsed = 3400L - (bannerUntilMs - now);
+		long rem = bannerUntilMs - now;
+		float slideIn = Math.min(1.0f, elapsed / 240.0f);
+		float fadeOut = rem < 420L ? (rem / 420.0f) : 1.0f;
+		float ease = slideIn * slideIn * (3.0f - 2.0f * slideIn);
+		float alpha = ease * fadeOut;
+		if (alpha <= 0.02f) return;
+
+		int boxW = 216, boxH = 38;
+		int x = (screenW - boxW) / 2;
+		int y = (int) Math.round(-22 + 34 * ease);
+
+		String covUrl = t.coverUrl(200);
+		CoverTextureManager.CoverEntry cov = covUrl != null ? covers.getOrLoad(covUrl) : null;
+		int accent = cov != null ? cov.primaryColor() : UiRenderHelper.YM_YELLOW;
+
+		RetinaUiAssets.drawSmoothRoundedRect(g, x, y, boxW, boxH, 12, UiRenderHelper.withAlpha(0x131318, 0.94f * alpha));
+		RetinaUiAssets.drawSmoothRoundedBorder(g, x, y, boxW, boxH, 12, UiRenderHelper.withAlpha(accent, 0.55f * alpha));
+		drawCoverArt(g, x + 6, y + 6, 26, cov, accent, UiRenderHelper.YM_LIKE_RED);
+
+		g.text(font, UiRenderHelper.fitUiText(font, t.title(), boxW - 46, UiRenderHelper.withAlpha(UiRenderHelper.YM_TEXT, alpha)),
+			x + 38, y + 8, UiRenderHelper.withAlpha(UiRenderHelper.YM_TEXT, alpha), false);
+		SpecialTrackTheme st = SpecialTrackTheme.detect(t);
+		String sub = (st != SpecialTrackTheme.NONE) ? (t.artistsDisplay() + " • " + st.displayBadge()) : t.artistsDisplay();
+		int subCol = (st != SpecialTrackTheme.NONE) ? UiRenderHelper.YM_YELLOW : UiRenderHelper.YM_TEXT_MUTED;
+		g.text(font, UiRenderHelper.fitUiText(font, sub, boxW - 46, UiRenderHelper.withAlpha(subCol, alpha)),
+			x + 38, y + 20, UiRenderHelper.withAlpha(subCol, alpha), false);
 	}
 
 	private void renderToast(GuiGraphicsExtractor g, Font font, int screenW) {

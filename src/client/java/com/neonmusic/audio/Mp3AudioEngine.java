@@ -42,6 +42,9 @@ public class Mp3AudioEngine {
 	private volatile float currentGain = 0.65f;
 	private volatile float externalGainScale = 1.0f; // Used by sleep timer smooth fade-out
 	private volatile float bassBoost = 0.0f; // 0.0 .. 1.0 warm low-shelf boost
+	private volatile float eqLowGain = 1.0f;
+	private volatile float eqMidGain = 1.0f;
+	private volatile float eqHighGain = 1.0f;
 	private volatile String playingTrackId = "";
 	private volatile long durationMs = 0L;
 	private volatile long decodedBaseMs = 0L;
@@ -91,6 +94,12 @@ public class Mp3AudioEngine {
 
 	public float getBassBoost() {
 		return bassBoost;
+	}
+
+	public void setEqGains(float low, float mid, float high) {
+		this.eqLowGain = Math.max(0.25f, Math.min(2.2f, low));
+		this.eqMidGain = Math.max(0.25f, Math.min(2.2f, mid));
+		this.eqHighGain = Math.max(0.25f, Math.min(2.2f, high));
 	}
 
 	public boolean isPlaying() {
@@ -338,8 +347,9 @@ public class Mp3AudioEngine {
 					byte[] pcmBytes = new byte[8192];
 					float[] smoothBands = new float[BAND_COUNT];
 					float prevBassEnergy = 0.0f;
-					// Warm low-shelf filter state (L/R) for optional Bass Boost
+					// 3-band crossover DSP states (L/R) for Bass Boost + 6 EQ Presets!
 					float lpL = 0.0f, lpR = 0.0f;
+					float hpL = 0.0f, hpR = 0.0f;
 					// Smooth fade-in after start/seek/resume to prevent speaker pop/click
 					float fadeEnv = 0.0f;
 
@@ -433,9 +443,12 @@ public class Mp3AudioEngine {
 						float target = targetVolume * externalGainScale;
 						float gainStep = (target - gain) / Math.max(1, sampleCount);
 						boolean rampingDownToPause = pauseRequested.get();
-						float boostAmt = bassBoost * 1.15f;
-						// ~140Hz low-pass coefficient for rich warm sub-bass shelf
-						float lpAlpha = Math.min(0.18f, (float) (2.0 * Math.PI * 140.0 / Math.max(8000, sampleRate)));
+						float lowG = eqLowGain + bassBoost * 1.15f;
+						float midG = eqMidGain;
+						float highG = eqHighGain;
+						boolean eqActive = (Math.abs(lowG - 1.0f) > 0.01f || Math.abs(midG - 1.0f) > 0.01f || Math.abs(highG - 1.0f) > 0.01f);
+						float lpAlpha = Math.min(0.22f, (float) (2.0 * Math.PI * 210.0 / Math.max(8000, sampleRate)));
+						float hpAlpha = Math.min(0.65f, (float) (2.0 * Math.PI * 3100.0 / Math.max(8000, sampleRate)));
 
 						double sumSq = 0.0;
 						int frameSamples = sampleCount / Math.max(1, channels);
@@ -457,17 +470,23 @@ public class Mp3AudioEngine {
 								monoVal += rawNorm;
 								sumSq += rawNorm * rawNorm;
 
-								// Optional warm low-shelf Bass Boost + soft tanh headroom limiter
+								// Real 3-band Low/Mid/High EQ + Bass Boost + soft tanh headroom limiter
 								float outNorm = rawNorm;
-								if (boostAmt > 0.005f) {
+								if (eqActive) {
+									float lowBand, highBand;
 									if (ch == 0) {
 										lpL += lpAlpha * (rawNorm - lpL);
-										outNorm = rawNorm + lpL * boostAmt;
+										hpL += hpAlpha * (rawNorm - hpL);
+										lowBand = lpL;
+										highBand = rawNorm - hpL;
 									} else {
 										lpR += lpAlpha * (rawNorm - lpR);
-										outNorm = rawNorm + lpR * boostAmt;
+										hpR += hpAlpha * (rawNorm - hpR);
+										lowBand = lpR;
+										highBand = rawNorm - hpR;
 									}
-									// Soft clip to keep boosted bass punchy and distortion-free
+									float midBand = rawNorm - lowBand - highBand;
+									outNorm = lowBand * lowG + midBand * midG + highBand * highG;
 									if (outNorm > 0.85f || outNorm < -0.85f) {
 										outNorm = (float) Math.tanh(outNorm);
 									}

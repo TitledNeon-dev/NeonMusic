@@ -189,7 +189,8 @@ class NeonMusicCoreTests {
 		Files.writeString(tempDir.resolve("neonmusic.json"), oldV3Json, StandardCharsets.UTF_8);
 
 		NeonMusicConfig migrated = NeonMusicConfig.load(tempDir);
-		assertEquals(5, migrated.configVersion);
+		assertEquals(6, migrated.configVersion);
+		assertEquals(NeonMusicConfig.EqPreset.FLAT, migrated.eqPreset);
 		assertEquals("y0_keep_me_safe", migrated.yandexToken);
 		assertEquals(0.77f, migrated.hudXPercent, 0.001f);
 		assertEquals(0.42f, migrated.hudYPercent, 0.001f);
@@ -222,5 +223,16 @@ class NeonMusicCoreTests {
 		assertEquals(NeonMusicConfig.HudStyle.VINYL_DISC, dst.hudStyle);
 		assertEquals(40, dst.lyrics3dMaxActive);
 		assertEquals(0.65f, dst.bassBoost, 0.001f);
+	}
+
+	@Test
+	void validatesAllSixDspEqPresets() {
+		assertEquals(6, NeonMusicConfig.EqPreset.values().length);
+		for (NeonMusicConfig.EqPreset p : NeonMusicConfig.EqPreset.values()) {
+			assertFalse(p.label().isBlank());
+			assertTrue(p.lowGain() > 0.2f && p.lowGain() < 2.2f);
+			assertTrue(p.midGain() > 0.2f && p.midGain() < 2.2f);
+			assertTrue(p.highGain() > 0.2f && p.highGain() < 2.2f);
+		}
 	}
 }

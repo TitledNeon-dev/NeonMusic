@@ -228,6 +228,8 @@ public class HudEditorScreen extends Screen {
 			() -> c.lyrics3dSpecialAnimations, () -> c.lyrics3dSpecialAnimations = !c.lyrics3dSpecialAnimations));
 		lyricItems.add(new ToggleSpec("Атмосфера (снег/искры)", "Личный снегопад на Let It Snow, искры на Rust и Nirvana", () -> c.lyrics3dAtmosphericEffects ? "ВКЛ" : "ВЫКЛ",
 			() -> c.lyrics3dAtmosphericEffects, () -> c.lyrics3dAtmosphericEffects = !c.lyrics3dAtmosphericEffects));
+		lyricItems.add(new ToggleSpec("3D-кольцо спектра", "Голографическое 32-полосное 3D-кольцо эквалайзера вокруг игрока", () -> c.world3dSpectrumRing ? "ВКЛ" : "ВЫКЛ",
+			() -> c.world3dSpectrumRing, () -> c.world3dSpectrumRing = !c.world3dSpectrumRing));
 		lyricItems.add(new ToggleSpec("Искры частиц", "Микровспышки частиц при появлении слов", () -> c.lyrics3dSparkles ? "ВКЛ" : "ВЫКЛ",
 			() -> c.lyrics3dSparkles, () -> c.lyrics3dSparkles = !c.lyrics3dSparkles));
 		lyricItems.add(new ToggleSpec("Пульсация в бит", "Лёгкий кач размера 3D-слов под реальный бас трека", () -> c.lyrics3dBeatPulse ? "ВКЛ" : "ВЫКЛ",
@@ -247,6 +249,9 @@ public class HudEditorScreen extends Screen {
 			() -> controller.audio().getBassBoost(),
 			v -> controller.setBassBoost(v),
 			v -> Math.round(v * 100) + "%"));
+		audioItems.add(new ToggleSpec("Эквалайзер (EQ пресет)", "6 настоящих 3-полосных DSP-профилей звука", () -> c.eqPreset.label(),
+			() -> c.eqPreset != NeonMusicConfig.EqPreset.FLAT,
+			() -> controller.applyEqPreset(c.eqPreset.next())));
 		audioItems.add(new ToggleSpec("Глушить музыку Minecraft", "Отключать ванильную фоновую музыку, пока играет Яндекс", () -> c.duckMinecraftMusic ? "ВКЛ" : "ВЫКЛ",
 			() -> c.duckMinecraftMusic, () -> c.duckMinecraftMusic = !c.duckMinecraftMusic));
 		audioItems.add(new ToggleSpec("Пауза при паузе мира (ESC)", "Ставить трек на паузу при открытии меню паузы", () -> c.pauseOnGamePause ? "ВКЛ" : "ВЫКЛ",
@@ -568,6 +573,7 @@ public class HudEditorScreen extends Screen {
 							controller.config().resetAllKeepToken();
 							controller.setVolume(controller.config().volume);
 							controller.setBassBoost(controller.config().bassBoost);
+							controller.applyEqPreset(controller.config().eqPreset);
 							controller.config().save();
 							hudRenderer.showToast("Все настройки сброшены (аккаунт сохранён)", 2600L);
 						}

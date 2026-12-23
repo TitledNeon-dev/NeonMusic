@@ -15,7 +15,7 @@ import java.util.List;
  */
 public class NeonMusicConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final int CURRENT_CONFIG_VERSION = 5;
+	private static final int CURRENT_CONFIG_VERSION = 6;
 
 	public int configVersion = CURRENT_CONFIG_VERSION;
 
@@ -23,7 +23,8 @@ public class NeonMusicConfig {
 		YANDEX_CARD("Карточка Яндекс"),
 		COMPACT("Компактный бар"),
 		GLASS_PILL("Динамическая капсула"),
-		VINYL_DISC("Виниловая пластинка");
+		VINYL_DISC("Виниловая пластинка"),
+		SPECTRUM_BAR("Спектр-бар 16x");
 
 		private final String label;
 		HudStyle(String label) { this.label = label; }
@@ -84,6 +85,32 @@ public class NeonMusicConfig {
 		}
 	}
 
+	public enum EqPreset {
+		FLAT("Стандарт", 1.0f, 1.0f, 1.0f),
+		BASS_HEAVY("Глубокий бас", 1.55f, 0.94f, 1.04f),
+		PHONK_TRAP("Phonk / Trap", 1.65f, 0.85f, 1.28f),
+		ROCK_GRUNGE("Рок / Гранж", 1.25f, 1.18f, 1.26f),
+		VOCAL_CLEAR("Чистый вокал", 0.88f, 1.32f, 1.12f),
+		NIGHT_LOFI("Ночной Lo-Fi", 1.20f, 0.92f, 0.58f);
+
+		private final String label;
+		private final float lowGain, midGain, highGain;
+		EqPreset(String label, float lowGain, float midGain, float highGain) {
+			this.label = label;
+			this.lowGain = lowGain;
+			this.midGain = midGain;
+			this.highGain = highGain;
+		}
+		public String label() { return label; }
+		public float lowGain() { return lowGain; }
+		public float midGain() { return midGain; }
+		public float highGain() { return highGain; }
+		public EqPreset next() {
+			EqPreset[] vals = values();
+			return vals[(ordinal() + 1) % vals.length];
+		}
+	}
+
 	// Auth
 	public String yandexToken = "";
 	public boolean showLoginPromptOnFirstJoin = true;
@@ -91,6 +118,7 @@ public class NeonMusicConfig {
 	// Audio & General
 	public float volume = 0.65f;
 	public float bassBoost = 0.0f;
+	public EqPreset eqPreset = EqPreset.FLAT;
 	public boolean duckMinecraftMusic = true;
 	public boolean notifyOnTrackChange = false;
 	public boolean pauseOnGamePause = false;
@@ -136,6 +164,7 @@ public class NeonMusicConfig {
 	public boolean lyrics3dDoubleSidedReadable = true;
 	public int lyrics3dMaxActive = 28;
 	public boolean lyrics3dAdaptiveLod = true;
+	public boolean world3dSpectrumRing = false;
 
 	private transient Path filePath;
 
@@ -177,6 +206,9 @@ public class NeonMusicConfig {
 						cfg.hudMarqueeScroll = true;
 						cfg.hudWinterFrostOverlay = true;
 						cfg.bassBoost = 0.0f;
+					}
+					if (cfg.configVersion < 6) {
+						if (cfg.eqPreset == null) cfg.eqPreset = EqPreset.FLAT;
 						cfg.configVersion = CURRENT_CONFIG_VERSION;
 					}
 				}
@@ -195,6 +227,7 @@ public class NeonMusicConfig {
 		if (lyrics3dMode == null) lyrics3dMode = LyricsMode.KINETIC_WORDS;
 		if (lyrics3dFont == null) lyrics3dFont = LyricFontStyle.UNBOUNDED;
 		if (lyrics3dColorTheme == null) lyrics3dColorTheme = LyricColorTheme.ALBUM;
+		if (eqPreset == null) eqPreset = EqPreset.FLAT;
 		if (recentSearches == null) recentSearches = new ArrayList<>();
 		while (recentSearches.size() > 8) recentSearches.remove(recentSearches.size() - 1);
 
@@ -318,6 +351,7 @@ public class NeonMusicConfig {
 		resetLyricsDefaults();
 		volume = 0.65f;
 		bassBoost = 0.0f;
+		eqPreset = EqPreset.FLAT;
 		duckMinecraftMusic = true;
 		notifyOnTrackChange = false;
 		pauseOnGamePause = false;
@@ -380,6 +414,8 @@ public class NeonMusicConfig {
 			this.lyrics3dMaxActive = in.lyrics3dMaxActive;
 			this.lyrics3dAdaptiveLod = in.lyrics3dAdaptiveLod;
 			this.bassBoost = in.bassBoost;
+			this.eqPreset = in.eqPreset;
+			this.world3dSpectrumRing = in.world3dSpectrumRing;
 			clampAll();
 			save();
 			return true;
