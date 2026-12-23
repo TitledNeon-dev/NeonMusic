@@ -172,8 +172,11 @@ public class MusicHudRenderer {
 
 		String coverUrl = track != null ? track.coverUrl(200) : null;
 		CoverTextureManager.CoverEntry coverEntry = coverUrl != null ? covers.getOrLoad(coverUrl) : null;
-		int accent = smoothAccent;
-		int accent2 = smoothAccent2;
+		int accent = cfg.hudHighContrast ? UiRenderHelper.ensureHighContrast(smoothAccent) : smoothAccent;
+		int accent2 = cfg.hudHighContrast ? UiRenderHelper.ensureHighContrast(smoothAccent2) : smoothAccent2;
+		if (cfg.hudHighContrast) {
+			opacity = Math.max(0.95f, opacity);
+		}
 
 		float beat = audio.getBeatEnergy();
 		float[] bands = audio.getVisualizerBandsSnapshot();
@@ -223,11 +226,11 @@ public class MusicHudRenderer {
 			RetinaUiAssets.drawRadialGlow(g, 34, h / 2, 56, 46, UiRenderHelper.withAlpha(accent, glowA));
 		}
 
-		if (cfg.hudUseBlurredBackdrop && cover != null && cover.blurredBackdrop() != null) {
+		if (!cfg.hudHighContrast && cfg.hudUseBlurredBackdrop && cover != null && cover.blurredBackdrop() != null) {
 			RetinaUiAssets.blitFull(g, cover.blurredBackdrop(), 0, 0, w, h, UiRenderHelper.withAlpha(0xFFFFFF, opacity));
 		} else {
-			RetinaUiAssets.drawSmoothRoundedRect(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0x131317, opacity));
-			RetinaUiAssets.drawSmoothRoundedBorder(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0xFFFFFF, 0.10f * opacity));
+			RetinaUiAssets.drawSmoothRoundedRect(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(cfg.hudHighContrast ? 0x09090D : 0x131317, opacity));
+			RetinaUiAssets.drawSmoothRoundedBorder(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0xFFFFFF, (cfg.hudHighContrast ? 0.36f : 0.10f) * opacity));
 		}
 
 		int coverSize = 44;
@@ -261,8 +264,9 @@ public class MusicHudRenderer {
 			: (editorPreview ? "NeonMusic • Перетащите плеер" : "Нажмите [M] чтобы открыть плеер");
 
 		int visW = cfg.hudAudioVisualizer ? 30 : 0;
-		drawMarqueeText(g, font, bounds, title, tx, 21, rightW, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll);
-		drawMarqueeText(g, font, bounds, artist, tx, 33, rightW - visW, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll);
+		int mutedCol = cfg.hudHighContrast ? 0xFFD6D6E2 : UiRenderHelper.YM_TEXT_MUTED;
+		drawMarqueeText(g, font, bounds, title, tx, 21, rightW, cfg.hudHighContrast ? 0xFFFFFFFF : UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll);
+		drawMarqueeText(g, font, bounds, artist, tx, 33, rightW - visW, mutedCol, cfg.hudMarqueeScroll);
 
 		if (cfg.hudAudioVisualizer) {
 			drawSmoothEqualizer(g, w - 34, 31, 24, 11, bands, UiRenderHelper.YM_YELLOW, accent, 5);
@@ -315,11 +319,11 @@ public class MusicHudRenderer {
 			RetinaUiAssets.drawRadialGlow(g, 32, h / 2, 52, 44, UiRenderHelper.withAlpha(accent, Math.round((44 + beat * 42) * opacity)));
 		}
 
-		if (cfg.hudUseBlurredBackdrop && cover != null && cover.blurredBackdrop() != null) {
+		if (!cfg.hudHighContrast && cfg.hudUseBlurredBackdrop && cover != null && cover.blurredBackdrop() != null) {
 			RetinaUiAssets.blitFull(g, cover.blurredBackdrop(), 0, 0, w, h, UiRenderHelper.withAlpha(0xFFFFFF, opacity));
 		} else {
-			RetinaUiAssets.drawSmoothRoundedRect(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0x111116, opacity));
-			RetinaUiAssets.drawSmoothRoundedBorder(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0xFFFFFF, 0.12f * opacity));
+			RetinaUiAssets.drawSmoothRoundedRect(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(cfg.hudHighContrast ? 0x09090D : 0x111116, opacity));
+			RetinaUiAssets.drawSmoothRoundedBorder(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0xFFFFFF, (cfg.hudHighContrast ? 0.36f : 0.12f) * opacity));
 		}
 
 		// Spinning 46x46 vinyl disc on the left
@@ -390,11 +394,11 @@ public class MusicHudRenderer {
 		if (cfg.hudAlbumGlow) {
 			RetinaUiAssets.drawRadialGlow(g, 24, h / 2, 42, 32, UiRenderHelper.withAlpha(accent, Math.round((34 + beat * 32) * opacity)));
 		}
-		if (cfg.hudUseBlurredBackdrop && cover != null && cover.blurredBackdrop() != null) {
+		if (!cfg.hudHighContrast && cfg.hudUseBlurredBackdrop && cover != null && cover.blurredBackdrop() != null) {
 			RetinaUiAssets.blitFull(g, cover.blurredBackdrop(), 0, 0, w, h, UiRenderHelper.withAlpha(0xFFFFFF, opacity));
 		} else {
-			RetinaUiAssets.drawSmoothRoundedRect(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0x131317, opacity));
-			RetinaUiAssets.drawSmoothRoundedBorder(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0xFFFFFF, 0.10f * opacity));
+			RetinaUiAssets.drawSmoothRoundedRect(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(cfg.hudHighContrast ? 0x09090D : 0x131317, opacity));
+			RetinaUiAssets.drawSmoothRoundedBorder(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0xFFFFFF, (cfg.hudHighContrast ? 0.36f : 0.10f) * opacity));
 		}
 
 		drawCoverArt(g, 6, 5, 32, cover, accent, accent2);
@@ -470,11 +474,11 @@ public class MusicHudRenderer {
 		if (cfg.hudAlbumGlow) {
 			RetinaUiAssets.drawRadialGlow(g, w / 2, h / 2, w / 2 + 12, 34, UiRenderHelper.withAlpha(accent, Math.round((30 + beat * 36) * opacity)));
 		}
-		if (cfg.hudUseBlurredBackdrop && cover != null && cover.blurredBackdrop() != null) {
+		if (!cfg.hudHighContrast && cfg.hudUseBlurredBackdrop && cover != null && cover.blurredBackdrop() != null) {
 			RetinaUiAssets.blitFull(g, cover.blurredBackdrop(), 0, 0, w, h, UiRenderHelper.withAlpha(0xFFFFFF, opacity));
 		} else {
-			RetinaUiAssets.drawSmoothRoundedRect(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0x101016, opacity));
-			RetinaUiAssets.drawSmoothRoundedBorder(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0xFFFFFF, 0.12f * opacity));
+			RetinaUiAssets.drawSmoothRoundedRect(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(cfg.hudHighContrast ? 0x09090D : 0x101016, opacity));
+			RetinaUiAssets.drawSmoothRoundedBorder(g, 0, 0, w, h, radius, UiRenderHelper.withAlpha(0xFFFFFF, (cfg.hudHighContrast ? 0.36f : 0.12f) * opacity));
 		}
 
 		// Top row: cover + title/artist + timestamps

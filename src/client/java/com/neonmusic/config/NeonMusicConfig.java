@@ -163,6 +163,7 @@ public class NeonMusicConfig {
 	public boolean hudMarqueeScroll = true;
 	public boolean hudWinterFrostOverlay = true;
 	public boolean hudHideOnDebugF3 = true;
+	public boolean hudHighContrast = false;
 
 	// 3D Volumetric World Lyrics
 	public boolean lyrics3dEnabled = true;
@@ -306,6 +307,7 @@ public class NeonMusicConfig {
 		hudMarqueeScroll = true;
 		hudWinterFrostOverlay = true;
 		hudHideOnDebugF3 = true;
+		hudHighContrast = false;
 	}
 
 	public Path getConfigDir() {
@@ -439,6 +441,8 @@ public class NeonMusicConfig {
 			this.hudShowWhenIdle = in.hudShowWhenIdle;
 			this.hudMarqueeScroll = in.hudMarqueeScroll;
 			this.hudWinterFrostOverlay = in.hudWinterFrostOverlay;
+			this.hudHideOnDebugF3 = in.hudHideOnDebugF3;
+			this.hudHighContrast = in.hudHighContrast;
 			this.lyrics3dEnabled = in.lyrics3dEnabled;
 			this.lyrics3dMode = in.lyrics3dMode;
 			this.lyrics3dFont = in.lyrics3dFont;

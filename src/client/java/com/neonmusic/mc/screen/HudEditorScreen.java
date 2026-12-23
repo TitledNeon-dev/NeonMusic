@@ -159,6 +159,8 @@ public class HudEditorScreen extends Screen {
 			() -> c.hudShowWhenIdle, () -> c.hudShowWhenIdle = !c.hudShowWhenIdle));
 		hudItems.add(new ToggleSpec("Скрывать при F3", "Автоматически прятать HUD, когда открыто меню отладки F3", () -> c.hudHideOnDebugF3 ? "ВКЛ" : "ВЫКЛ",
 			() -> c.hudHideOnDebugF3, () -> c.hudHideOnDebugF3 = !c.hudHideOnDebugF3));
+		hudItems.add(new ToggleSpec("Высокий контраст (WCAG)", "Плотный фон и повышенная читаемость текста на ярком небе/снегу", () -> c.hudHighContrast ? "ВКЛ" : "ВЫКЛ",
+			() -> c.hudHighContrast, () -> c.hudHighContrast = !c.hudHighContrast));
 
 		// === TAB 2: 3D LYRICS ===
 		if (onPreviewTheme != null) {

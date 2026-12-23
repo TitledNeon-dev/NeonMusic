@@ -356,6 +356,8 @@ public class CoverTextureManager {
 		if (bestSecondaryScore < 0f) {
 			bestSecondary = boostColor((primaryHue + 0.14f) % 1.0f, 0.75f, 0.92f);
 		}
+		bestPrimary = com.neonmusic.mc.render.UiRenderHelper.ensureReadableContrast(bestPrimary);
+		bestSecondary = com.neonmusic.mc.render.UiRenderHelper.ensureReadableContrast(bestSecondary, 0.18f);
 		return new int[]{bestPrimary, bestSecondary};
 	}
 

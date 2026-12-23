@@ -189,6 +189,76 @@ public final class UiRenderHelper {
 		return (a << 24) | (Math.min(255, r) << 16) | (Math.min(255, g) << 8) | Math.min(255, b);
 	}
 
+	/**
+	 * WCAG 2.1 linearized relative luminance in [0.0, 1.0].
+	 */
+	public static double relativeLuminance(int argb) {
+		double r = linearizeChannel(((argb >>> 16) & 0xFF) / 255.0);
+		double g = linearizeChannel(((argb >>> 8) & 0xFF) / 255.0);
+		double b = linearizeChannel((argb & 0xFF) / 255.0);
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	}
+
+	private static double linearizeChannel(double c) {
+		return c <= 0.03928 ? (c / 12.92) : Math.pow((c + 0.055) / 1.055, 2.4);
+	}
+
+	/**
+	 * WCAG 2.1 contrast ratio in [1.0, 21.0].
+	 */
+	public static double contrastRatio(int fgArgb, int bgArgb) {
+		double l1 = relativeLuminance(fgArgb);
+		double l2 = relativeLuminance(bgArgb);
+		double hi = Math.max(l1, l2);
+		double lo = Math.min(l1, l2);
+		return (hi + 0.05) / (lo + 0.05);
+	}
+
+	/**
+	 * Guarantees readable contrast on dark HUD & 3D lyrics backdrops (WCAG AA >= 4.8:1 on #121216),
+	 * preserving hue for vibrant album colors while lifting pitch-black or deep-navy covers safely.
+	 */
+	public static int ensureReadableContrast(int argb) {
+		return ensureReadableContrast(argb, 0.24f);
+	}
+
+	/**
+	 * Stricter WCAG AAA-level contrast lift (>= 8.5:1 on #121216) for High-Contrast HUD mode.
+	 */
+	public static int ensureHighContrast(int argb) {
+		return ensureReadableContrast(argb, 0.45f);
+	}
+
+	public static int ensureReadableContrast(int argb, float minLuminance) {
+		int alpha = argb & 0xFF000000;
+		if (alpha == 0) alpha = 0xFF000000;
+		if (relativeLuminance(argb) >= minLuminance) {
+			return alpha | (argb & 0x00FFFFFF);
+		}
+		int r = (argb >>> 16) & 0xFF;
+		int g = (argb >>> 8) & 0xFF;
+		int b = argb & 0xFF;
+		float[] hsb = java.awt.Color.RGBtoHSB(r, g, b, null);
+		// If essentially achromatic near-black, lift to warm crisp silver-white
+		if (hsb[1] < 0.08f && hsb[2] < 0.15f) {
+			return alpha | (minLuminance >= 0.40f ? 0xFFF2F2F8 : 0xFFC8C8D6);
+		}
+		// Step 1: maximize brightness while keeping rich hue
+		float sat = Math.min(0.86f, Math.max(0.28f, hsb[1]));
+		int lifted = alpha | (java.awt.Color.HSBtoRGB(hsb[0], sat, 1.0f) & 0x00FFFFFF);
+		if (relativeLuminance(lifted) >= minLuminance) {
+			return lifted;
+		}
+		// Step 2: blend smoothly toward white for inherently dark hues (e.g. deep cobalt/violet)
+		for (int step = 1; step <= 12; step++) {
+			int cand = lerpColor(lifted, alpha | 0x00FFFFFF, step / 12.0f);
+			if (relativeLuminance(cand) >= minLuminance) {
+				return alpha | (cand & 0x00FFFFFF);
+			}
+		}
+		return alpha | 0x00F5F5FA;
+	}
+
 	public static void openUrlInBrowser(String url) {
 		if (url == null || url.isBlank()) return;
 		try {
