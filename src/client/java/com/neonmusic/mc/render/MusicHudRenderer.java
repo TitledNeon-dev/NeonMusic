@@ -500,6 +500,10 @@ public class MusicHudRenderer {
 		if (track == null && !editorPreview) {
 			return controller.isLoggedIn() ? "Яндекс Музыка" : "Войдите через [M]";
 		}
+		SpecialTrackTheme activeSpecial = activeThemeSupplier.get();
+		if (activeSpecial != SpecialTrackTheme.NONE && !activeSpecial.displayBadge().isBlank()) {
+			return activeSpecial.displayBadge();
+		}
 		if (controller.isWaveMode() || (editorPreview && track == null)) {
 			return "Моя волна";
 		}

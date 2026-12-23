@@ -78,6 +78,7 @@ public class HudEditorScreen extends Screen {
 	private int dockX, dockY, dockW, dockH;
 	private int listTop, listBottom;
 	private String hoveredTooltip = "";
+	private int selectedPreviewIdx = 0;
 
 	private final List<ControlItem> hudItems = new ArrayList<>();
 	private final List<ControlItem> lyricItems = new ArrayList<>();
@@ -159,11 +160,28 @@ public class HudEditorScreen extends Screen {
 
 		// === TAB 2: 3D LYRICS ===
 		if (onPreviewTheme != null) {
-			lyricItems.add(new SectionHeader("Превью 3 спец-анимаций"));
+			List<SpecialTrackTheme> specials = SpecialTrackTheme.allSpecial();
+			lyricItems.add(new SectionHeader("Превью всех 23 спец-анимаций"));
 			lyricItems.add(new ActionRowSpec(List.of(
-				new ActionBtn("Rust", "Превью 3D C4, шестерёнки и серы (forestdump)", () -> previewThemeAndToast(SpecialTrackTheme.RUST_CLAN, "Превью: Клановая жизнь (Rust)")),
-				new ActionBtn("Snow", "Превью 3D-снежинок и личного снегопада (Let It Snow)", () -> previewThemeAndToast(SpecialTrackTheme.LET_IT_SNOW, "Превью: Let It Snow! (Снегопад)")),
-				new ActionBtn("Nirvana", "Превью 3D-смайла, VHS-сплита, молний и 3D-эквалайзера", () -> previewThemeAndToast(SpecialTrackTheme.NIRVANA_GRUNGE, "Превью: Smells Like Teen Spirit"))
+				new ActionBtn("< Пред", "Предыдущая из 23 кастомных 3D-анимаций", () -> {
+					selectedPreviewIdx = (selectedPreviewIdx - 1 + specials.size()) % specials.size();
+					SpecialTrackTheme st = specials.get(selectedPreviewIdx);
+					previewThemeAndToast(st, (selectedPreviewIdx + 1) + "/23 " + st.displayBadge());
+				}),
+				new ActionBtn("Превью", "Запустить текущую выбранную спец-тему", () -> {
+					SpecialTrackTheme st = specials.get(selectedPreviewIdx % specials.size());
+					previewThemeAndToast(st, (selectedPreviewIdx + 1) + "/23 " + st.displayBadge());
+				}),
+				new ActionBtn("След >", "Следующая из 23 кастомных 3D-анимаций", () -> {
+					selectedPreviewIdx = (selectedPreviewIdx + 1) % specials.size();
+					SpecialTrackTheme st = specials.get(selectedPreviewIdx);
+					previewThemeAndToast(st, (selectedPreviewIdx + 1) + "/23 " + st.displayBadge());
+				})
+			)));
+			lyricItems.add(new ActionRowSpec(List.of(
+				new ActionBtn("Rust", "forestdump — Клановая жизнь (3D C4, шестерёнка, сера)", () -> previewThemeAndToast(SpecialTrackTheme.RUST_CLAN, "Превью: Клановая жизнь (Rust)")),
+				new ActionBtn("Snow", "Let It Snow! (3D-снежинки и личный снегопад)", () -> previewThemeAndToast(SpecialTrackTheme.LET_IT_SNOW, "Превью: Let It Snow! (Снегопад)")),
+				new ActionBtn("Nirvana", "Smells Like Teen Spirit (3D-смайл, молнии, 3D-эквалайзер)", () -> previewThemeAndToast(SpecialTrackTheme.NIRVANA_GRUNGE, "Превью: Smells Like Teen Spirit"))
 			)));
 		}
 
