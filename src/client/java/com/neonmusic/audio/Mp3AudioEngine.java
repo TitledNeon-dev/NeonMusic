@@ -32,6 +32,7 @@ public class Mp3AudioEngine {
 
 	private final AtomicInteger sessionCounter = new AtomicInteger(0);
 	private final AtomicBoolean paused = new AtomicBoolean(false);
+	private final AtomicBoolean pauseRequested = new AtomicBoolean(false);
 	private final AtomicBoolean playing = new AtomicBoolean(false);
 	private final AtomicBoolean buffering = new AtomicBoolean(false);
 	private final AtomicBoolean seeking = new AtomicBoolean(false);
@@ -39,6 +40,7 @@ public class Mp3AudioEngine {
 
 	private volatile float targetVolume = 0.65f;
 	private volatile float currentGain = 0.65f;
+	private volatile float externalGainScale = 1.0f; // Used by sleep timer smooth fade-out
 	private volatile float bassBoost = 0.0f; // 0.0 .. 1.0 warm low-shelf boost
 	private volatile String playingTrackId = "";
 	private volatile long durationMs = 0L;
@@ -92,11 +94,15 @@ public class Mp3AudioEngine {
 	}
 
 	public boolean isPlaying() {
-		return playing.get() && !paused.get();
+		return playing.get() && !paused.get() && !pauseRequested.get();
 	}
 
 	public boolean isPaused() {
-		return playing.get() && paused.get();
+		return playing.get() && (paused.get() || pauseRequested.get());
+	}
+
+	public void setExternalGainScale(float scale) {
+		this.externalGainScale = Math.max(0.0f, Math.min(1.0f, scale));
 	}
 
 	public boolean isActive() {
@@ -194,6 +200,7 @@ public class Mp3AudioEngine {
 		this.seekRequestMs.set(-1L);
 		this.seeking.set(false);
 		this.paused.set(false);
+		this.pauseRequested.set(false);
 		this.playing.set(true);
 		this.buffering.set(true);
 
@@ -204,19 +211,16 @@ public class Mp3AudioEngine {
 	}
 
 	public void pause() {
-		if (playing.get()) {
-			paused.set(true);
+		if (playing.get() && !paused.get()) {
 			lastMeasuredNano = 0L;
-			SourceDataLine line = activeLine;
-			if (line != null && line.isOpen()) {
-				line.stop();
-			}
+			pauseRequested.set(true);
 		}
 	}
 
 	public void resume() {
 		if (playing.get()) {
 			lastMeasuredNano = 0L;
+			pauseRequested.set(false);
 			paused.set(false);
 			SourceDataLine line = activeLine;
 			if (line != null && line.isOpen()) {
@@ -226,7 +230,7 @@ public class Mp3AudioEngine {
 	}
 
 	public void togglePause() {
-		if (paused.get()) {
+		if (paused.get() || pauseRequested.get()) {
 			resume();
 		} else {
 			pause();
@@ -267,6 +271,7 @@ public class Mp3AudioEngine {
 			playingTrackId = "";
 			playing.set(false);
 			paused.set(false);
+			pauseRequested.set(false);
 			buffering.set(false);
 			seeking.set(false);
 			lastMeasuredPosMs = 0L;
@@ -425,8 +430,9 @@ public class Mp3AudioEngine {
 						}
 
 						float gain = currentGain;
-						float target = targetVolume;
+						float target = targetVolume * externalGainScale;
 						float gainStep = (target - gain) / Math.max(1, sampleCount);
+						boolean rampingDownToPause = pauseRequested.get();
 						float boostAmt = bassBoost * 1.15f;
 						// ~140Hz low-pass coefficient for rich warm sub-bass shelf
 						float lpAlpha = Math.min(0.18f, (float) (2.0 * Math.PI * 140.0 / Math.max(8000, sampleRate)));
@@ -435,10 +441,14 @@ public class Mp3AudioEngine {
 						int frameSamples = sampleCount / Math.max(1, channels);
 						for (int f = 0; f < frameSamples; f++) {
 							float monoVal = 0.0f;
+							if (rampingDownToPause) {
+								fadeEnv = Math.max(0.0f, fadeEnv - 0.0028f);
+							} else {
+								fadeEnv = Math.min(1.0f, fadeEnv + 0.0022f);
+							}
 							for (int ch = 0; ch < channels; ch++) {
 								int idx = f * channels + ch;
 								gain += gainStep;
-								fadeEnv = Math.min(1.0f, fadeEnv + 0.0022f);
 
 								int lo = rawPcm[idx * 2] & 0xFF;
 								int hi = rawPcm[idx * 2 + 1];
@@ -496,6 +506,13 @@ public class Mp3AudioEngine {
 
 						line.write(pcmBytes, 0, byteLen);
 						elapsedMs += header.ms_per_frame();
+
+						if (rampingDownToPause && fadeEnv <= 0.001f) {
+							pauseRequested.set(false);
+							paused.set(true);
+							lastMeasuredNano = 0L;
+							line.stop();
+						}
 					}
 				} finally {
 					try {
