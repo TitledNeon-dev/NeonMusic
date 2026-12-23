@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "neonmusic:lyrics_unbounded.ttf",
+      "shift": [0, 0],
+      "size": 11.5,
+      "oversample": 8.0
+    }
+  ]
+}

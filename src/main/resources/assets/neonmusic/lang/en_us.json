@@ -1,0 +1,12 @@
+{
+  "key.category.neonmusic.keys": "NeonMusic (Yandex Music)",
+  "key.neonmusic.open_hub": "Open Yandex Music Hub",
+  "key.neonmusic.play_pause": "Play / Pause",
+  "key.neonmusic.next": "Next Track",
+  "key.neonmusic.prev": "Previous Track",
+  "key.neonmusic.like": "Like / Unlike Track",
+  "key.neonmusic.toggle_3d": "Toggle 3D World Lyrics",
+  "key.neonmusic.hud_editor": "HUD & 3D Lyrics Editor",
+  "key.neonmusic.vol_up": "Volume Up (+5%)",
+  "key.neonmusic.vol_down": "Volume Down (-5%)"
+}

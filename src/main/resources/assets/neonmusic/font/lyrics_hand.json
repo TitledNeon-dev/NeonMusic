@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "neonmusic:lyrics_hand.ttf",
+      "shift": [0, 0.5],
+      "size": 14.5,
+      "oversample": 8.0
+    }
+  ]
+}

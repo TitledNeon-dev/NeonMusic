@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "neonmusic:lyrics_poster.ttf",
+      "shift": [0, 0],
+      "size": 11.0,
+      "oversample": 8.0
+    }
+  ]
+}

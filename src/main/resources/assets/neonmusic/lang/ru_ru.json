@@ -1,0 +1,12 @@
+{
+  "key.category.neonmusic.keys": "NeonMusic (Яндекс Музыка)",
+  "key.neonmusic.open_hub": "Открыть Яндекс Музыку",
+  "key.neonmusic.play_pause": "Пауза / Воспроизведение",
+  "key.neonmusic.next": "Следующий трек",
+  "key.neonmusic.prev": "Предыдущий трек",
+  "key.neonmusic.like": "Мне нравится (Лайк)",
+  "key.neonmusic.toggle_3d": "Вкл/Выкл 3D-текст в мире",
+  "key.neonmusic.hud_editor": "Редактор HUD и 3D-текста",
+  "key.neonmusic.vol_up": "Громкость +5%",
+  "key.neonmusic.vol_down": "Громкость -5%"
+}

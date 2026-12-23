@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "neonmusic:ui_semibold.ttf",
+      "shift": [0, 0.5],
+      "size": 9.5,
+      "oversample": 8.0
+    }
+  ]
+}

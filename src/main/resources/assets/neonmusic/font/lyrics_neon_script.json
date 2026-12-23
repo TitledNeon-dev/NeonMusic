@@ -1,0 +1,11 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "neonmusic:lyrics_neon_script.ttf",
+      "shift": [0, 0.5],
+      "size": 13.0,
+      "oversample": 8.0
+    }
+  ]
+}

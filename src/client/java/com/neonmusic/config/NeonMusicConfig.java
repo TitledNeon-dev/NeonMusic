@@ -1,0 +1,325 @@
+package com.neonmusic.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Persistent JSON configuration for NeonMusic (saved in config/neonmusic.json).
+ */
+public class NeonMusicConfig {
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+	private static final int CURRENT_CONFIG_VERSION = 5;
+
+	public int configVersion = CURRENT_CONFIG_VERSION;
+
+	public enum HudStyle {
+		YANDEX_CARD("Карточка Яндекс"),
+		COMPACT("Компактный бар"),
+		GLASS_PILL("Динамическая капсула"),
+		VINYL_DISC("Виниловая пластинка");
+
+		private final String label;
+		HudStyle(String label) { this.label = label; }
+		public String label() { return label; }
+		public HudStyle next() {
+			HudStyle[] vals = values();
+			return vals[(ordinal() + 1) % vals.length];
+		}
+	}
+
+	public enum LyricsMode {
+		KINETIC_WORDS("Поток слов"),
+		PHRASES("Фразы"),
+		ARC("Караоке-арка");
+
+		private final String label;
+		LyricsMode(String label) { this.label = label; }
+		public String label() { return label; }
+		public LyricsMode next() {
+			LyricsMode[] vals = values();
+			return vals[(ordinal() + 1) % vals.length];
+		}
+	}
+
+	public enum LyricFontStyle {
+		UNBOUNDED("Unbounded", "lyrics_unbounded"),
+		NEON_SCRIPT("Pacifico Неон", "lyrics_neon_script"),
+		POSTER("Rubik Poster", "lyrics_poster"),
+		HANDWRITTEN("Caveat", "lyrics_hand"),
+		VANILLA("Ванильный", "");
+
+		private final String label;
+		private final String fontName;
+		LyricFontStyle(String label, String fontName) {
+			this.label = label;
+			this.fontName = fontName;
+		}
+		public String label() { return label; }
+		public String fontName() { return fontName; }
+		public LyricFontStyle next() {
+			LyricFontStyle[] vals = values();
+			return vals[(ordinal() + 1) % vals.length];
+		}
+	}
+
+	public enum LyricColorTheme {
+		ALBUM("Под обложку"),
+		YANDEX_YELLOW("Яндекс Жёлтый"),
+		PURE_WHITE("Чистый белый"),
+		NEON_RAINBOW("Радужный неон");
+
+		private final String label;
+		LyricColorTheme(String label) { this.label = label; }
+		public String label() { return label; }
+		public LyricColorTheme next() {
+			LyricColorTheme[] vals = values();
+			return vals[(ordinal() + 1) % vals.length];
+		}
+	}
+
+	// Auth
+	public String yandexToken = "";
+	public boolean showLoginPromptOnFirstJoin = true;
+
+	// Audio & General
+	public float volume = 0.65f;
+	public float bassBoost = 0.0f;
+	public boolean duckMinecraftMusic = true;
+	public boolean notifyOnTrackChange = false;
+	public boolean pauseOnGamePause = false;
+	public List<String> recentSearches = new ArrayList<>();
+
+	// HUD Player layout & style (normalized 0..1 anchor)
+	public boolean hudEnabled = true;
+	public float hudXPercent = 0.015f;
+	public float hudYPercent = 0.025f;
+	public float hudScale = 1.0f;
+	public float hudWidth = 236.0f;
+	public float hudOpacity = 0.88f;
+	public int hudCornerRadius = 12;
+	public HudStyle hudStyle = HudStyle.YANDEX_CARD;
+	public boolean hudUseBlurredBackdrop = true;
+	public boolean hudAlbumGlow = true;
+	public boolean hudAudioVisualizer = true;
+	public boolean hudShowLyricsPreview = true;
+	public boolean hudShowWhenIdle = true;
+	public boolean hudMarqueeScroll = true;
+	public boolean hudWinterFrostOverlay = true;
+
+	// 3D Volumetric World Lyrics
+	public boolean lyrics3dEnabled = true;
+	public LyricsMode lyrics3dMode = LyricsMode.KINETIC_WORDS;
+	public LyricFontStyle lyrics3dFont = LyricFontStyle.UNBOUNDED;
+	public LyricColorTheme lyrics3dColorTheme = LyricColorTheme.ALBUM;
+	public float lyrics3dScale = 1.35f;
+	public float lyrics3dDistance = 4.0f;
+	public float lyrics3dHeightOffset = 0.60f;
+	public float lyrics3dLateralSpread = 1.35f;
+	public int lyrics3dExtrusionLayers = 16;
+	public float lyrics3dExtrusionDepth = 0.24f;
+	public float lyrics3dLifetimeSeconds = 3.4f;
+	public float lyrics3dFadeOutSeconds = 0.65f;
+	public float lyrics3dDriftSpeed = 0.025f;
+	public int lyrics3dOffsetMs = 120;
+	public boolean lyrics3dBeatPulse = true;
+	public boolean lyrics3dSparkles = true;
+	public boolean lyrics3dSpecialAnimations = true;
+	public boolean lyrics3dAtmosphericEffects = true;
+	public boolean lyrics3dIncludeUnsynced = false;
+	public boolean lyrics3dDoubleSidedReadable = true;
+
+	private transient Path filePath;
+
+	public static NeonMusicConfig load(Path configDir) {
+		Path path = configDir.resolve("neonmusic.json");
+		NeonMusicConfig cfg = new NeonMusicConfig();
+		if (Files.exists(path)) {
+			try {
+				String json = Files.readString(path, StandardCharsets.UTF_8);
+				NeonMusicConfig loaded = GSON.fromJson(json, NeonMusicConfig.class);
+				if (loaded != null) {
+					cfg = loaded;
+					if (cfg.configVersion < 2) {
+						cfg.lyrics3dMode = LyricsMode.KINETIC_WORDS;
+						cfg.lyrics3dFont = LyricFontStyle.UNBOUNDED;
+						cfg.lyrics3dScale = 1.35f;
+						cfg.lyrics3dDistance = 4.0f;
+						cfg.lyrics3dExtrusionLayers = 16;
+						cfg.lyrics3dExtrusionDepth = 0.24f;
+						cfg.lyrics3dOffsetMs = 220;
+						cfg.lyrics3dSparkles = true;
+					}
+					if (cfg.configVersion < 3) {
+						cfg.lyrics3dLifetimeSeconds = 3.4f;
+						cfg.lyrics3dFadeOutSeconds = 0.65f;
+						cfg.lyrics3dLateralSpread = 1.35f;
+						cfg.lyrics3dDriftSpeed = 0.025f;
+						cfg.lyrics3dColorTheme = LyricColorTheme.ALBUM;
+						cfg.hudCornerRadius = 12;
+						cfg.hudUseBlurredBackdrop = true;
+					}
+					if (cfg.configVersion < 4) {
+						cfg.lyrics3dOffsetMs = 120;
+						cfg.lyrics3dIncludeUnsynced = false;
+						cfg.lyrics3dSpecialAnimations = true;
+						cfg.lyrics3dAtmosphericEffects = true;
+					}
+					if (cfg.configVersion < 5) {
+						cfg.hudMarqueeScroll = true;
+						cfg.hudWinterFrostOverlay = true;
+						cfg.bassBoost = 0.0f;
+						cfg.configVersion = CURRENT_CONFIG_VERSION;
+					}
+				}
+			} catch (Exception ignored) {
+			}
+		}
+		cfg.filePath = path;
+		cfg.clampAll();
+		cfg.save();
+		return cfg;
+	}
+
+	public void clampAll() {
+		if (yandexToken == null) yandexToken = "";
+		if (hudStyle == null) hudStyle = HudStyle.YANDEX_CARD;
+		if (lyrics3dMode == null) lyrics3dMode = LyricsMode.KINETIC_WORDS;
+		if (lyrics3dFont == null) lyrics3dFont = LyricFontStyle.UNBOUNDED;
+		if (lyrics3dColorTheme == null) lyrics3dColorTheme = LyricColorTheme.ALBUM;
+		if (recentSearches == null) recentSearches = new ArrayList<>();
+		while (recentSearches.size() > 8) recentSearches.remove(recentSearches.size() - 1);
+
+		volume = clamp(volume, 0.0f, 1.0f);
+		bassBoost = clamp(bassBoost, 0.0f, 1.0f);
+		hudXPercent = clamp(hudXPercent, 0.0f, 1.0f);
+		hudYPercent = clamp(hudYPercent, 0.0f, 1.0f);
+		hudScale = clamp(hudScale, 0.55f, 2.2f);
+		hudWidth = clamp(hudWidth, 165.0f, 360.0f);
+		hudOpacity = clamp(hudOpacity, 0.2f, 1.0f);
+		hudCornerRadius = Math.max(4, Math.min(20, hudCornerRadius));
+
+		lyrics3dScale = clamp(lyrics3dScale, 0.55f, 2.8f);
+		lyrics3dDistance = clamp(lyrics3dDistance, 2.2f, 10.0f);
+		lyrics3dHeightOffset = clamp(lyrics3dHeightOffset, -0.6f, 3.0f);
+		lyrics3dLateralSpread = clamp(lyrics3dLateralSpread, 0.5f, 3.5f);
+		lyrics3dExtrusionLayers = Math.max(4, Math.min(24, lyrics3dExtrusionLayers));
+		lyrics3dExtrusionDepth = clamp(lyrics3dExtrusionDepth, 0.05f, 0.45f);
+		lyrics3dLifetimeSeconds = clamp(lyrics3dLifetimeSeconds, 1.2f, 10.0f);
+		lyrics3dFadeOutSeconds = clamp(lyrics3dFadeOutSeconds, 0.15f, 1.8f);
+		lyrics3dDriftSpeed = clamp(lyrics3dDriftSpeed, 0.0f, 0.14f);
+		lyrics3dOffsetMs = Math.max(-500, Math.min(600, lyrics3dOffsetMs));
+	}
+
+	public synchronized void save() {
+		clampAll();
+		if (filePath == null) return;
+		try {
+			Files.createDirectories(filePath.getParent());
+			Files.writeString(filePath, GSON.toJson(this), StandardCharsets.UTF_8);
+		} catch (IOException ignored) {
+		}
+	}
+
+	public void resetHudDefaults() {
+		hudEnabled = true;
+		hudXPercent = 0.015f;
+		hudYPercent = 0.025f;
+		hudScale = 1.0f;
+		hudWidth = 236.0f;
+		hudOpacity = 0.88f;
+		hudCornerRadius = 12;
+		hudStyle = HudStyle.YANDEX_CARD;
+		hudUseBlurredBackdrop = true;
+		hudAlbumGlow = true;
+		hudAudioVisualizer = true;
+		hudShowLyricsPreview = true;
+		hudShowWhenIdle = true;
+		hudMarqueeScroll = true;
+		hudWinterFrostOverlay = true;
+	}
+
+	public Path getConfigDir() {
+		return filePath != null ? filePath.getParent() : null;
+	}
+
+	public synchronized void recordSearchQuery(String query) {
+		if (query == null) return;
+		String clean = query.trim();
+		if (clean.length() < 2) return;
+		if (recentSearches == null) recentSearches = new ArrayList<>();
+		recentSearches.removeIf(s -> s.equalsIgnoreCase(clean));
+		recentSearches.add(0, clean);
+		while (recentSearches.size() > 6) {
+			recentSearches.remove(recentSearches.size() - 1);
+		}
+		save();
+	}
+
+	public void applyQuickPreset(String presetName) {
+		switch (presetName) {
+			case "minimal" -> {
+				hudStyle = HudStyle.GLASS_PILL;
+				hudWidth = 212.0f;
+				hudScale = 0.92f;
+				hudOpacity = 0.82f;
+				hudAlbumGlow = false;
+				hudAudioVisualizer = true;
+			}
+			case "vinyl" -> {
+				hudStyle = HudStyle.VINYL_DISC;
+				hudWidth = 248.0f;
+				hudScale = 1.0f;
+				hudOpacity = 0.90f;
+				hudUseBlurredBackdrop = true;
+				hudAlbumGlow = true;
+				hudAudioVisualizer = true;
+			}
+			default -> resetHudDefaults();
+		}
+	}
+
+	public void resetLyricsDefaults() {
+		lyrics3dEnabled = true;
+		lyrics3dMode = LyricsMode.KINETIC_WORDS;
+		lyrics3dFont = LyricFontStyle.UNBOUNDED;
+		lyrics3dColorTheme = LyricColorTheme.ALBUM;
+		lyrics3dScale = 1.35f;
+		lyrics3dDistance = 4.0f;
+		lyrics3dHeightOffset = 0.60f;
+		lyrics3dLateralSpread = 1.35f;
+		lyrics3dExtrusionLayers = 16;
+		lyrics3dExtrusionDepth = 0.24f;
+		lyrics3dLifetimeSeconds = 3.4f;
+		lyrics3dFadeOutSeconds = 0.65f;
+		lyrics3dDriftSpeed = 0.025f;
+		lyrics3dOffsetMs = 120;
+		lyrics3dBeatPulse = true;
+		lyrics3dSparkles = true;
+		lyrics3dSpecialAnimations = true;
+		lyrics3dAtmosphericEffects = true;
+		lyrics3dIncludeUnsynced = false;
+		lyrics3dDoubleSidedReadable = true;
+	}
+
+	public void resetAllKeepToken() {
+		resetHudDefaults();
+		resetLyricsDefaults();
+		volume = 0.65f;
+		bassBoost = 0.0f;
+		duckMinecraftMusic = true;
+		notifyOnTrackChange = false;
+		pauseOnGamePause = false;
+	}
+
+	private static float clamp(float v, float min, float max) {
+		if (Float.isNaN(v)) return min;
+		return Math.max(min, Math.min(max, v));
+	}
+}

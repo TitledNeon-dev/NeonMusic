@@ -1,0 +1,24 @@
+{
+	"schemaVersion": 1,
+	"id": "neonmusic",
+	"version": "${version}",
+	"name": "NeonMusic",
+	"description": "Интеграция Яндекс Музыки прямо в Minecraft: настраиваемый плеер в стиле Яндекс Музыки, Моя волна, плейлисты и объёмные 3D-тексты песен в мире!",
+	"authors": [
+		"NeonMusic"
+	],
+	"license": "MIT",
+	"icon": "assets/neonmusic/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.neonmusic.NeonMusicClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

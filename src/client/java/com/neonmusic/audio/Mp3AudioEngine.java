@@ -1,0 +1,690 @@
+package com.neonmusic.audio;
+
+import javazoom.jl.decoder.Bitstream;
+import javazoom.jl.decoder.Header;
+import javazoom.jl.decoder.MP3Decoder;
+import javazoom.jl.decoder.OutputBuffer;
+
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.DataLine;
+import javax.sound.sampled.SourceDataLine;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
+
+/**
+ * Pure-Java low-latency MP3 audio engine powered by JLayer (LibGDX fork) + JavaSound SourceDataLine.
+ * Features:
+ * - Progressive background download (playback starts immediately while rest of MP3 downloads)
+ * - Millisecond-accurate hardware-synced playback position (essential for 3D LRC lyrics!)
+ * - Instant seeking by MP3 frame headers
+ * - Click-free software volume ramping
+ * - Real-time 16-band visualizer & beat energy meter
+ */
+public class Mp3AudioEngine {
+	private static final int BAND_COUNT = 16;
+
+	private final AtomicInteger sessionCounter = new AtomicInteger(0);
+	private final AtomicBoolean paused = new AtomicBoolean(false);
+	private final AtomicBoolean playing = new AtomicBoolean(false);
+	private final AtomicBoolean buffering = new AtomicBoolean(false);
+	private final AtomicBoolean seeking = new AtomicBoolean(false);
+	private final AtomicLong seekRequestMs = new AtomicLong(-1L);
+
+	private volatile float targetVolume = 0.65f;
+	private volatile float currentGain = 0.65f;
+	private volatile float bassBoost = 0.0f; // 0.0 .. 1.0 warm low-shelf boost
+	private volatile String playingTrackId = "";
+	private volatile long durationMs = 0L;
+	private volatile long decodedBaseMs = 0L;
+	private volatile long lineStartFramePos = 0L;
+	private volatile int activeSampleRate = 44100;
+	private volatile long lastMeasuredPosMs = 0L;
+	private volatile long lastMeasuredNano = 0L;
+	private volatile SourceDataLine activeLine = null;
+	private volatile Thread playbackThread = null;
+	private volatile ProgressiveBuffer activeBuffer = null;
+
+	// Precomputed Goertzel log-spaced frequency bins (55Hz .. 11kHz at 44.1kHz) for real audio spectrum!
+	private static final double[] BAND_FREQS_HZ = {
+		55, 82, 120, 175, 250, 360, 520, 740,
+		1050, 1500, 2150, 3100, 4400, 6200, 8600, 11200
+	};
+	private final float[] monoRing = new float[512];
+	private int monoRingIdx = 0;
+
+	// Real-time audio analysis for HUD visualizer & 3D lyrics beat pulse
+	private final float[] visualizerBands = new float[BAND_COUNT];
+	private volatile float audioLevel = 0.0f;
+	private volatile float beatEnergy = 0.0f;
+
+	private volatile Runnable onTrackFinished;
+	private volatile java.util.function.Consumer<String> onError;
+
+	public void setOnTrackFinished(Runnable onTrackFinished) {
+		this.onTrackFinished = onTrackFinished;
+	}
+
+	public void setOnError(java.util.function.Consumer<String> onError) {
+		this.onError = onError;
+	}
+
+	public void setVolume(float volume) {
+		this.targetVolume = Math.max(0.0f, Math.min(1.0f, volume));
+	}
+
+	public float getVolume() {
+		return targetVolume;
+	}
+
+	public void setBassBoost(float boost) {
+		this.bassBoost = Math.max(0.0f, Math.min(1.0f, boost));
+	}
+
+	public float getBassBoost() {
+		return bassBoost;
+	}
+
+	public boolean isPlaying() {
+		return playing.get() && !paused.get();
+	}
+
+	public boolean isPaused() {
+		return playing.get() && paused.get();
+	}
+
+	public boolean isActive() {
+		return playing.get();
+	}
+
+	public boolean isBuffering() {
+		return buffering.get();
+	}
+
+	public String getPlayingTrackId() {
+		return playing.get() ? playingTrackId : "";
+	}
+
+	public long getDurationMs() {
+		return durationMs;
+	}
+
+	public float getAudioLevel() {
+		return isPlaying() ? audioLevel : 0.0f;
+	}
+
+	public float getBeatEnergy() {
+		return isPlaying() ? beatEnergy : 0.0f;
+	}
+
+	public float[] getVisualizerBandsSnapshot() {
+		float[] copy = new float[BAND_COUNT];
+		if (!isPlaying()) {
+			return copy;
+		}
+		synchronized (visualizerBands) {
+			System.arraycopy(visualizerBands, 0, copy, 0, BAND_COUNT);
+		}
+		return copy;
+	}
+
+	/**
+	 * Returns drift-free, render-rate interpolated hardware audio clock position in milliseconds.
+	 * Uses SourceDataLine.getLongFramePosition() directly and converges bidirectionally so lag spikes
+	 * or pause/resume cycles can NEVER cause lyrics to desync!
+	 */
+	public long getPositionMs() {
+		if (!playing.get() || buffering.get()) {
+			return 0L;
+		}
+		long pendingSeek = seekRequestMs.get();
+		if (pendingSeek >= 0L) {
+			return pendingSeek;
+		}
+		if (seeking.get() || paused.get()) {
+			return lastMeasuredPosMs;
+		}
+		SourceDataLine line = activeLine;
+		if (line == null || !line.isOpen()) {
+			return lastMeasuredPosMs;
+		}
+		int sr = activeSampleRate;
+		if (sr <= 0) sr = 44100;
+
+		long playedFrames = Math.max(0L, line.getLongFramePosition() - lineStartFramePos);
+		long hwPos = decodedBaseMs + (playedFrames * 1000L) / sr;
+
+		long now = System.nanoTime();
+		long prev = lastMeasuredPosMs;
+		long prevNano = lastMeasuredNano;
+		long smoothed;
+		if (prevNano == 0L || Math.abs(hwPos - prev) > 90L) {
+			smoothed = hwPos;
+		} else {
+			long dtMs = Math.min(45L, Math.max(0L, (now - prevNano) / 1_000_000L));
+			long predicted = prev + dtMs;
+			// Bidirectional lock to hardware soundcard clock
+			smoothed = predicted + (hwPos - predicted) / 3L;
+		}
+		lastMeasuredPosMs = smoothed;
+		lastMeasuredNano = now;
+
+		if (durationMs > 0L) {
+			smoothed = Math.min(smoothed, durationMs);
+		}
+		return Math.max(0L, smoothed);
+	}
+
+	public void playStream(String trackId, Supplier<InputStream> streamSupplier, long knownDurationMs) {
+		final int sessionId = sessionCounter.incrementAndGet();
+		stopInternal(true);
+
+		this.playingTrackId = "";
+		this.durationMs = Math.max(0L, knownDurationMs);
+		this.decodedBaseMs = 0L;
+		this.lineStartFramePos = 0L;
+		this.lastMeasuredPosMs = 0L;
+		this.lastMeasuredNano = 0L;
+		this.seekRequestMs.set(-1L);
+		this.seeking.set(false);
+		this.paused.set(false);
+		this.playing.set(true);
+		this.buffering.set(true);
+
+		Thread t = new Thread(() -> runSession(sessionId, trackId == null ? "" : trackId, streamSupplier), "NeonMusic-Audio-" + sessionId);
+		t.setDaemon(true);
+		this.playbackThread = t;
+		t.start();
+	}
+
+	public void pause() {
+		if (playing.get()) {
+			paused.set(true);
+			lastMeasuredNano = 0L;
+			SourceDataLine line = activeLine;
+			if (line != null && line.isOpen()) {
+				line.stop();
+			}
+		}
+	}
+
+	public void resume() {
+		if (playing.get()) {
+			lastMeasuredNano = 0L;
+			paused.set(false);
+			SourceDataLine line = activeLine;
+			if (line != null && line.isOpen()) {
+				line.start();
+			}
+		}
+	}
+
+	public void togglePause() {
+		if (paused.get()) {
+			resume();
+		} else {
+			pause();
+		}
+	}
+
+	public void seekToMs(long targetMs) {
+		if (!playing.get()) return;
+		long clamped = Math.max(0L, durationMs > 0 ? Math.min(targetMs, durationMs - 250L) : targetMs);
+		seekRequestMs.set(clamped);
+	}
+
+	public void stop() {
+		sessionCounter.incrementAndGet();
+		stopInternal(true);
+	}
+
+	private void stopInternal(boolean clearState) {
+		ProgressiveBuffer buf = activeBuffer;
+		if (buf != null) {
+			buf.cancel();
+		}
+		SourceDataLine line = activeLine;
+		if (line != null) {
+			try {
+				line.stop();
+				line.flush();
+				line.close();
+			} catch (Exception ignored) {
+			}
+		}
+		activeLine = null;
+		Thread prev = playbackThread;
+		if (prev != null && prev != Thread.currentThread()) {
+			prev.interrupt();
+		}
+		if (clearState) {
+			playingTrackId = "";
+			playing.set(false);
+			paused.set(false);
+			buffering.set(false);
+			seeking.set(false);
+			lastMeasuredPosMs = 0L;
+			lastMeasuredNano = 0L;
+			audioLevel = 0.0f;
+			beatEnergy = 0.0f;
+			synchronized (visualizerBands) {
+				Arrays.fill(visualizerBands, 0.0f);
+			}
+		}
+	}
+
+	private void runSession(int sessionId, String trackId, Supplier<InputStream> streamSupplier) {
+		ProgressiveBuffer buffer = new ProgressiveBuffer();
+		this.activeBuffer = buffer;
+		SourceDataLine line = null;
+
+		try {
+			InputStream rawStream = streamSupplier.get();
+			if (sessionCounter.get() != sessionId) {
+				rawStream.close();
+				return;
+			}
+			// Download in a parallel daemon thread so playback starts immediately AND seeking works seamlessly
+			Thread dlThread = new Thread(() -> buffer.pumpFrom(rawStream), "NeonMusic-DL-" + sessionId);
+			dlThread.setDaemon(true);
+			dlThread.start();
+
+			// Wait for initial 48KB (or EOF) before decoding first frame
+			buffer.waitForAtLeast(48 * 1024);
+			if (sessionCounter.get() != sessionId) return;
+			if (buffer.getError() != null) {
+				throw buffer.getError();
+			}
+
+			long startAtMs = 0L;
+			boolean completedNaturally = false;
+
+			while (sessionCounter.get() == sessionId) {
+				Bitstream bitstream = new Bitstream(buffer.openReader());
+				MP3Decoder decoder = new MP3Decoder();
+				OutputBuffer outputBuffer = null;
+				boolean needSeekRestart = false;
+
+				try {
+					double elapsedMs = 0.0;
+					// Fast-skip MP3 frames when seeking without full PCM decode
+					if (startAtMs > 0L) {
+						while (sessionCounter.get() == sessionId && elapsedMs < startAtMs) {
+							Header h = bitstream.readFrame();
+							if (h == null) break;
+							elapsedMs += h.ms_per_frame();
+							bitstream.closeFrame();
+						}
+					}
+					decodedBaseMs = Math.round(elapsedMs);
+					if (line != null && line.isOpen()) {
+						lineStartFramePos = line.getLongFramePosition();
+					}
+					lastMeasuredPosMs = decodedBaseMs;
+					lastMeasuredNano = 0L;
+					seeking.set(false);
+
+					byte[] pcmBytes = new byte[8192];
+					float[] smoothBands = new float[BAND_COUNT];
+					float prevBassEnergy = 0.0f;
+					// Warm low-shelf filter state (L/R) for optional Bass Boost
+					float lpL = 0.0f, lpR = 0.0f;
+					// Smooth fade-in after start/seek/resume to prevent speaker pop/click
+					float fadeEnv = 0.0f;
+
+					while (sessionCounter.get() == sessionId) {
+						long pendingSeek = seekRequestMs.getAndSet(-1L);
+						if (pendingSeek >= 0L) {
+							seeking.set(true);
+							startAtMs = pendingSeek;
+							decodedBaseMs = pendingSeek;
+							lastMeasuredPosMs = pendingSeek;
+							lastMeasuredNano = 0L;
+							if (line != null && line.isOpen()) {
+								line.flush();
+								lineStartFramePos = line.getLongFramePosition();
+							}
+							needSeekRestart = true;
+							break;
+						}
+
+						if (paused.get()) {
+							fadeEnv = 0.0f;
+							decayVisualizer(smoothBands);
+							try {
+								Thread.sleep(20);
+							} catch (InterruptedException ie) {
+								break;
+							}
+							continue;
+						}
+
+						Header header = bitstream.readFrame();
+						if (header == null) {
+							completedNaturally = true;
+							break;
+						}
+
+						int headerChannels = header.mode() == Header.SINGLE_CHANNEL ? 1 : 2;
+						if (outputBuffer == null) {
+							outputBuffer = new OutputBuffer(headerChannels, false);
+							decoder.setOutputBuffer(outputBuffer);
+						}
+
+						decoder.decodeFrame(header, bitstream);
+						int byteLen = outputBuffer.reset();
+						byte[] rawPcm = outputBuffer.getBuffer();
+						int sampleRate = decoder.getOutputFrequency();
+						int channels = decoder.getOutputChannels();
+						bitstream.closeFrame();
+
+						if (byteLen <= 0 || sampleRate <= 0 || channels <= 0) {
+							elapsedMs += header.ms_per_frame();
+							continue;
+						}
+
+						if (line == null) {
+							activeSampleRate = sampleRate;
+							AudioFormat format = new AudioFormat(
+								AudioFormat.Encoding.PCM_SIGNED,
+								sampleRate,
+								16,
+								channels,
+								channels * 2,
+								sampleRate,
+								false
+							);
+							DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
+							line = (SourceDataLine) AudioSystem.getLine(info);
+							// ~55ms tight hardware buffer for instant response & accurate lyric sync
+							int bufBytes = Math.max(8192, (sampleRate * channels * 2) / 18);
+							line.open(format, bufBytes);
+							if (sessionCounter.get() != sessionId) {
+								line.close();
+								line = null;
+								return;
+							}
+							line.start();
+							activeLine = line;
+							lineStartFramePos = line.getLongFramePosition();
+							lastMeasuredPosMs = decodedBaseMs;
+							lastMeasuredNano = 0L;
+							playingTrackId = trackId;
+							buffering.set(false);
+						}
+
+						int sampleCount = byteLen / 2;
+						if (pcmBytes.length < byteLen) {
+							pcmBytes = new byte[byteLen];
+						}
+
+						float gain = currentGain;
+						float target = targetVolume;
+						float gainStep = (target - gain) / Math.max(1, sampleCount);
+						float boostAmt = bassBoost * 1.15f;
+						// ~140Hz low-pass coefficient for rich warm sub-bass shelf
+						float lpAlpha = Math.min(0.18f, (float) (2.0 * Math.PI * 140.0 / Math.max(8000, sampleRate)));
+
+						double sumSq = 0.0;
+						int frameSamples = sampleCount / Math.max(1, channels);
+						for (int f = 0; f < frameSamples; f++) {
+							float monoVal = 0.0f;
+							for (int ch = 0; ch < channels; ch++) {
+								int idx = f * channels + ch;
+								gain += gainStep;
+								fadeEnv = Math.min(1.0f, fadeEnv + 0.0022f);
+
+								int lo = rawPcm[idx * 2] & 0xFF;
+								int hi = rawPcm[idx * 2 + 1];
+								short sample = (short) ((hi << 8) | lo);
+								float rawNorm = sample / 32768.0f;
+								monoVal += rawNorm;
+								sumSq += rawNorm * rawNorm;
+
+								// Optional warm low-shelf Bass Boost + soft tanh headroom limiter
+								float outNorm = rawNorm;
+								if (boostAmt > 0.005f) {
+									if (ch == 0) {
+										lpL += lpAlpha * (rawNorm - lpL);
+										outNorm = rawNorm + lpL * boostAmt;
+									} else {
+										lpR += lpAlpha * (rawNorm - lpR);
+										outNorm = rawNorm + lpR * boostAmt;
+									}
+									// Soft clip to keep boosted bass punchy and distortion-free
+									if (outNorm > 0.85f || outNorm < -0.85f) {
+										outNorm = (float) Math.tanh(outNorm);
+									}
+								}
+
+								int scaled = Math.round(outNorm * 32767.0f * gain * fadeEnv);
+								if (scaled > 32767) scaled = 32767;
+								else if (scaled < -32768) scaled = -32768;
+								pcmBytes[idx * 2] = (byte) (scaled & 0xFF);
+								pcmBytes[idx * 2 + 1] = (byte) ((scaled >>> 8) & 0xFF);
+							}
+							monoRing[monoRingIdx] = monoVal / Math.max(1, channels);
+							monoRingIdx = (monoRingIdx + 1) & 511;
+						}
+						currentGain = target;
+
+						// True 16-band Goertzel log-frequency spectrum analyzer!
+						float[] mags = computeGoertzelBands(monoRing, monoRingIdx, sampleRate);
+						float rms = (float) Math.sqrt(sumSq / Math.max(1, sampleCount));
+						float subBass = (mags[0] * 0.45f + mags[1] * 0.35f + mags[2] * 0.20f);
+						float onset = Math.max(0.0f, subBass - prevBassEnergy * 1.08f);
+						prevBassEnergy = prevBassEnergy * 0.84f + subBass * 0.16f;
+
+						audioLevel = audioLevel * 0.62f + Math.min(1.0f, rms * 3.0f) * 0.38f;
+						beatEnergy = Math.max(beatEnergy * 0.80f, Math.min(1.0f, onset * 2.5f + subBass * 0.72f));
+
+						synchronized (visualizerBands) {
+							for (int b = 0; b < BAND_COUNT; b++) {
+								float targetBar = mags[b];
+								smoothBands[b] = targetBar > smoothBands[b]
+									? smoothBands[b] * 0.35f + targetBar * 0.65f
+									: smoothBands[b] * 0.78f + targetBar * 0.22f;
+								visualizerBands[b] = smoothBands[b];
+							}
+						}
+
+						line.write(pcmBytes, 0, byteLen);
+						elapsedMs += header.ms_per_frame();
+					}
+				} finally {
+					try {
+						bitstream.close();
+					} catch (Exception ignored) {
+					}
+				}
+
+				if (!needSeekRestart) {
+					break;
+				}
+			}
+
+			if (completedNaturally && sessionCounter.get() == sessionId && line != null) {
+				line.drain();
+				if (sessionCounter.get() == sessionId) {
+					playing.set(false);
+					buffering.set(false);
+					Runnable cb = onTrackFinished;
+					if (cb != null) {
+						cb.run();
+					}
+				}
+			}
+		} catch (Exception e) {
+			if (sessionCounter.get() == sessionId) {
+				playing.set(false);
+				buffering.set(false);
+				var errCb = onError;
+				if (errCb != null) {
+					errCb.accept(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+				}
+			}
+		} finally {
+			buffer.cancel();
+			if (line != null) {
+				try {
+					line.stop();
+					line.close();
+				} catch (Exception ignored) {
+				}
+			}
+			if (activeLine == line) {
+				activeLine = null;
+			}
+		}
+	}
+
+	/**
+	 * Lightweight Hann-windowed 16-band Goertzel DFT over 256 mono samples (~5.8ms window at 44.1kHz).
+	 * Produces real perceptual frequency energies across bass (55Hz), vocals (360Hz-3kHz), and treble (11kHz).
+	 */
+	public static float[] computeGoertzelBands(float[] ring, int writeIdx, int sampleRate) {
+		float[] out = new float[BAND_COUNT];
+		int n = 256;
+		int sr = Math.max(8000, sampleRate);
+		int mask = ring.length - 1;
+		int start = (writeIdx - n) & mask;
+
+		for (int b = 0; b < BAND_COUNT; b++) {
+			double freq = Math.min(BAND_FREQS_HZ[b], sr * 0.46);
+			double omega = (2.0 * Math.PI * freq) / sr;
+			double coeff = 2.0 * Math.cos(omega);
+			double s0, s1 = 0.0, s2 = 0.0;
+			for (int i = 0; i < n; i++) {
+				// Hann window prevents spectral leakage across bands
+				double win = 0.5 * (1.0 - Math.cos((2.0 * Math.PI * i) / (n - 1)));
+				double x = ring[(start + i) & mask] * win;
+				s0 = x + coeff * s1 - s2;
+				s2 = s1;
+				s1 = s0;
+			}
+			double power = Math.max(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
+			double mag = Math.sqrt(power) / (n * 0.25);
+			// Gentle treble compensation (music naturally rolls off ~3dB/octave at high frequencies)
+			double tilt = 1.0 + b * 0.14;
+			double perceptual = Math.log1p(mag * tilt * 5.2) / Math.log(6.2);
+			out[b] = (float) Math.max(0.0, Math.min(1.0, perceptual));
+		}
+		return out;
+	}
+
+	private void decayVisualizer(float[] smoothBands) {
+		audioLevel *= 0.85f;
+		beatEnergy *= 0.85f;
+		synchronized (visualizerBands) {
+			for (int i = 0; i < BAND_COUNT; i++) {
+				smoothBands[i] *= 0.82f;
+				visualizerBands[i] = smoothBands[i];
+			}
+		}
+	}
+
+	/**
+	 * Thread-safe growable byte buffer that downloads once while supporting concurrent streaming reads & instant restarts for seeking.
+	 */
+	private static final class ProgressiveBuffer {
+		private final Object lock = new Object();
+		private byte[] data = new byte[256 * 1024];
+		private int size = 0;
+		private boolean eof = false;
+		private boolean cancelled = false;
+		private IOException error = null;
+
+		void pumpFrom(InputStream in) {
+			byte[] chunk = new byte[16384];
+			try (in) {
+				int read;
+				while (!cancelled && (read = in.read(chunk)) != -1) {
+					synchronized (lock) {
+						if (size + read > data.length) {
+							int nextCap = Math.max(data.length * 2, size + read + 65536);
+							data = Arrays.copyOf(data, nextCap);
+						}
+						System.arraycopy(chunk, 0, data, size, read);
+						size += read;
+						lock.notifyAll();
+					}
+				}
+			} catch (IOException e) {
+				if (!cancelled) {
+					synchronized (lock) {
+						error = e;
+					}
+				}
+			} finally {
+				synchronized (lock) {
+					eof = true;
+					lock.notifyAll();
+				}
+			}
+		}
+
+		void waitForAtLeast(int minBytes) throws InterruptedException {
+			synchronized (lock) {
+				while (!eof && !cancelled && size < minBytes) {
+					lock.wait(100);
+				}
+			}
+		}
+
+		void cancel() {
+			synchronized (lock) {
+				cancelled = true;
+				eof = true;
+				lock.notifyAll();
+			}
+		}
+
+		IOException getError() {
+			synchronized (lock) {
+				return error;
+			}
+		}
+
+		InputStream openReader() {
+			return new InputStream() {
+				private int pos = 0;
+
+				@Override
+				public int read() throws IOException {
+					byte[] one = new byte[1];
+					int n = read(one, 0, 1);
+					return n == -1 ? -1 : (one[0] & 0xFF);
+				}
+
+				@Override
+				public int read(byte[] b, int off, int len) throws IOException {
+					synchronized (lock) {
+						while (pos >= size && !eof && !cancelled) {
+							try {
+								lock.wait(100);
+							} catch (InterruptedException e) {
+								Thread.currentThread().interrupt();
+								return -1;
+							}
+						}
+						if (cancelled) return -1;
+						if (pos >= size) {
+							if (error != null) throw error;
+							return -1;
+						}
+						int avail = Math.min(len, size - pos);
+						System.arraycopy(data, pos, b, off, avail);
+						pos += avail;
+						return avail;
+					}
+				}
+			};
+		}
+	}
+}
