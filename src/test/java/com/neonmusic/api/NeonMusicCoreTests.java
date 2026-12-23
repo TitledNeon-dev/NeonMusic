@@ -235,4 +235,100 @@ class NeonMusicCoreTests {
 			assertTrue(p.highGain() > 0.2f && p.highGain() < 2.2f);
 		}
 	}
+
+	@Test
+	void persistsPerTrackSyncOffsetsAndClearsOnZero(@TempDir Path tempDir) {
+		NeonMusicConfig cfg = NeonMusicConfig.load(tempDir);
+		cfg.lyrics3dOffsetMs = 120;
+		cfg.setTrackOffsetMs("115640238:999", -350);
+		assertEquals(-230, cfg.getEffectiveLyricOffsetMs("115640238"));
+		assertEquals(-230, cfg.getEffectiveLyricOffsetMs("115640238:999"));
+		assertEquals(120, cfg.getEffectiveLyricOffsetMs("53404"));
+
+		NeonMusicConfig reloaded = NeonMusicConfig.load(tempDir);
+		assertEquals(-230, reloaded.getEffectiveLyricOffsetMs("115640238"));
+
+		// Clamping & zero reset
+		reloaded.setTrackOffsetMs("115640238", 9999);
+		assertEquals(120 + 1500, reloaded.getEffectiveLyricOffsetMs("115640238"));
+		reloaded.setTrackOffsetMs("115640238", 0);
+		assertEquals(120, reloaded.getEffectiveLyricOffsetMs("115640238"));
+	}
+
+	@Test
+	void buildsValidYandexShareUrlsWithAndWithoutAlbumId() {
+		TrackInfo withAlbum = new TrackInfo("115640238", "26641802", "Клановая жизнь", List.of("forestdump"), "", 168000L, "", true, true, true);
+		TrackInfo trackOnly = new TrackInfo("53404:77", "", "Smells Like Teen Spirit", List.of("Nirvana"), "", 301000L, "", true, true, true);
+
+		assertEquals("https://music.yandex.ru/album/26641802/track/115640238", withAlbum.shareUrl());
+		assertEquals("https://music.yandex.ru/track/53404", trackOnly.shareUrl());
+	}
+
+	@Test
+	void guaranteesWcagContrastSafetyForDarkAndSaturatedCovers() {
+		int darkHudBg = 0xFF121216;
+		int pitchBlack = 0xFF000000;
+		int deepNavy = 0xFF060B2A;
+		int pureBlue = 0xFF0000FF;
+		int yandexYellow = 0xFFFFDB4D;
+
+		int safeBlack = com.neonmusic.mc.render.UiRenderHelper.ensureReadableContrast(pitchBlack);
+		int safeNavy = com.neonmusic.mc.render.UiRenderHelper.ensureReadableContrast(deepNavy);
+		int safeBlue = com.neonmusic.mc.render.UiRenderHelper.ensureReadableContrast(pureBlue);
+		int safeYellow = com.neonmusic.mc.render.UiRenderHelper.ensureReadableContrast(yandexYellow);
+		int aaaNavy = com.neonmusic.mc.render.UiRenderHelper.ensureHighContrast(deepNavy);
+
+		assertTrue(com.neonmusic.mc.render.UiRenderHelper.contrastRatio(safeBlack, darkHudBg) >= 4.8, "Pitch-black must lift to >= 4.8:1");
+		assertTrue(com.neonmusic.mc.render.UiRenderHelper.contrastRatio(safeNavy, darkHudBg) >= 4.8, "Deep navy must lift to >= 4.8:1");
+		assertTrue(com.neonmusic.mc.render.UiRenderHelper.contrastRatio(safeBlue, darkHudBg) >= 4.8, "Pure blue must lift to >= 4.8:1");
+		assertTrue(com.neonmusic.mc.render.UiRenderHelper.contrastRatio(aaaNavy, darkHudBg) >= 8.5, "High-contrast AAA lift must exceed 8.5:1");
+		assertEquals(yandexYellow, safeYellow, "Already-bright Yandex Yellow must remain untouched");
+	}
+
+	@Test
+	void validatesAllConfigEnumsHaveLabelsAndCycleFullCircle() {
+		NeonMusicConfig.DefaultPhysics p = NeonMusicConfig.DefaultPhysics.values()[0];
+		for (int i = 0; i < NeonMusicConfig.DefaultPhysics.values().length; i++) {
+			assertFalse(p.label().isBlank());
+			p = p.next();
+		}
+		assertEquals(NeonMusicConfig.DefaultPhysics.values()[0], p);
+
+		NeonMusicConfig.HudStyle hs = NeonMusicConfig.HudStyle.values()[0];
+		for (int i = 0; i < NeonMusicConfig.HudStyle.values().length; i++) {
+			assertFalse(hs.label().isBlank());
+			hs = hs.next();
+		}
+		assertEquals(NeonMusicConfig.HudStyle.values()[0], hs);
+		assertEquals(5, NeonMusicConfig.HudStyle.values().length);
+		assertEquals(8, NeonMusicConfig.DefaultPhysics.values().length);
+	}
+
+	@Test
+	void handlesSleepTimerScheduleAndCancellation(@TempDir Path tempDir) {
+		NeonMusicConfig cfg = NeonMusicConfig.load(tempDir);
+		var ctrl = new com.neonmusic.audio.MusicPlayerController(cfg);
+		try {
+			assertEquals(0L, ctrl.getSleepTimerRemainingSec());
+			ctrl.setSleepTimerMinutes(15);
+			long rem = ctrl.getSleepTimerRemainingSec();
+			assertTrue(rem >= 890L && rem <= 901L, "Expected ~900s remaining, got " + rem);
+			ctrl.setSleepTimerMinutes(0);
+			assertEquals(0L, ctrl.getSleepTimerRemainingSec());
+		} finally {
+			ctrl.shutdown();
+		}
+	}
+
+	@Test
+	void wrapsLongLyricsIntoBalancedTwoLineChunks() {
+		assertTrue(com.neonmusic.lyrics.WorldLyricsManager.wrapIntoBalancedLines("   ", 20).isEmpty());
+		assertEquals(List.of("Короткая строка"),
+			com.neonmusic.lyrics.WorldLyricsManager.wrapIntoBalancedLines("Короткая строка", 22));
+		List<String> wrapped = com.neonmusic.lyrics.WorldLyricsManager.wrapIntoBalancedLines(
+			"Бесконечное лето или весна но я снова один в ночи", 22);
+		assertEquals(2, wrapped.size());
+		assertFalse(wrapped.get(0).isBlank());
+		assertFalse(wrapped.get(1).isBlank());
+	}
 }

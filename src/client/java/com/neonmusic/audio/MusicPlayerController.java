@@ -858,16 +858,10 @@ public class MusicPlayerController {
 		});
 	}
 
-	private InputStream openAudioStream(String url) {
-		try {
-			return api.openStream(url).body();
-		} catch (IOException | InterruptedException e) {
-			throw new RuntimeException(e);
-		}
-	}
-
 	public void shutdown() {
 		audio.stop();
+		prefetchedAudioUrls.clear();
+		lyricsCache.clear();
 		history.shutdown();
 		executor.shutdownNow();
 	}

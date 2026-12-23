@@ -250,7 +250,9 @@ public class YandexLoginScreen extends Screen {
 
 		int botY = cardY + cardH - 30;
 		if (mx >= boxX && mx <= boxX + 112 && my >= botY && my <= botY + 20) {
-			Minecraft.getInstance().gui.setScreen(new HudEditorScreen(controller, hudRenderer, this, onSpawnTestLyric));
+			var client = com.neonmusic.NeonMusicClient.getInstance();
+			Minecraft.getInstance().gui.setScreen(new HudEditorScreen(controller, hudRenderer, this, onSpawnTestLyric,
+				client != null ? client::previewSpecialTheme : null));
 			return true;
 		}
 		if (mx >= boxX + boxW - 76 && mx <= boxX + boxW && my >= botY && my <= botY + 20) {

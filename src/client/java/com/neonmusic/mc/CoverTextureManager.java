@@ -60,6 +60,7 @@ public class CoverTextureManager {
 	private final Map<String, CoverEntry> cache = new LinkedHashMap<>(32, 0.75f, true);
 	private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
 	private final Map<String, Long> failedCooldownUntil = new ConcurrentHashMap<>();
+	private volatile boolean closed = false;
 
 	public CoverTextureManager(YandexMusicApi api) {
 		this(api, null);
@@ -79,7 +80,7 @@ public class CoverTextureManager {
 	}
 
 	public CoverEntry getOrLoad(String url) {
-		if (url == null || url.isBlank()) {
+		if (closed || url == null || url.isBlank()) {
 			return null;
 		}
 		synchronized (cache) {
@@ -96,58 +97,77 @@ public class CoverTextureManager {
 			return null;
 		}
 
-		loader.execute(() -> {
-			try {
-				byte[] raw = readFromDiskCache(url);
-				if (raw == null || raw.length == 0) {
-					raw = api.retrieveBytes(url);
-					writeToDiskCache(url, raw);
-				}
-				BufferedImage src = ImageIO.read(new ByteArrayInputStream(raw));
-				if (src == null) {
-					failedCooldownUntil.put(url, System.currentTimeMillis() + RETRY_COOLDOWN_MS);
-					return;
-				}
-				int[] palette = extractVibrantPalette(src);
-				BufferedImage rounded = renderRoundedCover(src, 256, 34);
-				BufferedImage blurred = renderAtmosphericBackdrop(src, 160, 72);
-
-				byte[] coverPng = toPng(rounded);
-				byte[] blurPng = toPng(blurred);
-
-				Minecraft mc = Minecraft.getInstance();
-				mc.execute(() -> {
-					try {
-						var sampler = RetinaUiAssets.linearSampler();
-						NativeImage niCover = NativeImage.read(coverPng);
-						TextureResources coverTex = TextureResources.from2dImage(
-							() -> "neonmusic_cover_" + Integer.toHexString(url.hashCode()),
-							niCover, sampler
-						);
-						niCover.close();
-
-						NativeImage niBlur = NativeImage.read(blurPng);
-						TextureResources blurTex = TextureResources.from2dImage(
-							() -> "neonmusic_blur_" + Integer.toHexString(url.hashCode()),
-							niBlur, sampler
-						);
-						niBlur.close();
-
-						failedCooldownUntil.remove(url);
-						synchronized (cache) {
-							cache.put(url, new CoverEntry(coverTex, blurTex, palette[0], palette[1]));
-							evictIfNeeded();
-						}
-					} catch (Exception e) {
-						failedCooldownUntil.put(url, System.currentTimeMillis() + RETRY_COOLDOWN_MS);
+		try {
+			loader.execute(() -> {
+				try {
+					if (closed) return;
+					byte[] raw = readFromDiskCache(url);
+					if (raw == null || raw.length == 0) {
+						raw = api.retrieveBytes(url);
+						writeToDiskCache(url, raw);
 					}
-				});
-			} catch (Exception e) {
-				failedCooldownUntil.put(url, System.currentTimeMillis() + RETRY_COOLDOWN_MS);
-			} finally {
-				inFlight.remove(url);
-			}
-		});
+					if (closed) return;
+					BufferedImage src = ImageIO.read(new ByteArrayInputStream(raw));
+					if (src == null) {
+						failedCooldownUntil.put(url, System.currentTimeMillis() + RETRY_COOLDOWN_MS);
+						return;
+					}
+					int[] palette = extractVibrantPalette(src);
+					BufferedImage rounded = renderRoundedCover(src, 256, 34);
+					BufferedImage blurred = renderAtmosphericBackdrop(src, 160, 72);
+
+					byte[] coverPng = toPng(rounded);
+					byte[] blurPng = toPng(blurred);
+
+					if (closed) return;
+					Minecraft mc = Minecraft.getInstance();
+					if (mc == null) return;
+					mc.execute(() -> {
+						if (closed) return;
+						TextureResources coverTex = null;
+						TextureResources blurTex = null;
+						try {
+							var sampler = RetinaUiAssets.linearSampler();
+							try (NativeImage niCover = NativeImage.read(coverPng)) {
+								coverTex = TextureResources.from2dImage(
+									() -> "neonmusic_cover_" + Integer.toHexString(url.hashCode()),
+									niCover, sampler
+								);
+							}
+							try (NativeImage niBlur = NativeImage.read(blurPng)) {
+								blurTex = TextureResources.from2dImage(
+									() -> "neonmusic_blur_" + Integer.toHexString(url.hashCode()),
+									niBlur, sampler
+								);
+							}
+
+							failedCooldownUntil.remove(url);
+							CoverEntry replaced = null;
+							synchronized (cache) {
+								if (closed) {
+									closeEntry(new CoverEntry(coverTex, blurTex, palette[0], palette[1]));
+									return;
+								}
+								replaced = cache.put(url, new CoverEntry(coverTex, blurTex, palette[0], palette[1]));
+								evictIfNeeded();
+							}
+							if (replaced != null) {
+								closeEntry(replaced);
+							}
+						} catch (Exception e) {
+							closeEntry(new CoverEntry(coverTex, blurTex, 0, 0));
+							failedCooldownUntil.put(url, System.currentTimeMillis() + RETRY_COOLDOWN_MS);
+						}
+					});
+				} catch (Exception e) {
+					failedCooldownUntil.put(url, System.currentTimeMillis() + RETRY_COOLDOWN_MS);
+				} finally {
+					inFlight.remove(url);
+				}
+			});
+		} catch (java.util.concurrent.RejectedExecutionException ignored) {
+			inFlight.remove(url);
+		}
 		return null;
 	}
 
@@ -233,7 +253,9 @@ public class CoverTextureManager {
 	}
 
 	public void close() {
+		closed = true;
 		loader.shutdownNow();
+		inFlight.clear();
 		Minecraft mc = Minecraft.getInstance();
 		if (mc != null) {
 			mc.execute(() -> {

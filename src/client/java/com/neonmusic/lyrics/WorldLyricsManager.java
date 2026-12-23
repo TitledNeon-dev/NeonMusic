@@ -84,6 +84,9 @@ public class WorldLyricsManager {
 
 	public void clear() {
 		activeParticles.clear();
+		pendingPreviews.clear();
+		previewTheme = SpecialTrackTheme.NONE;
+		previewThemeUntilMs = 0L;
 		lastTriggeredLineIdx = -1;
 		lastTriggeredChunkIdx = -1;
 		lastAudioPosMs = -1L;
@@ -96,6 +99,9 @@ public class WorldLyricsManager {
 	public void onTrackChanged(TrackInfo newTrack) {
 		lastTrackId = newTrack != null ? newTrack.id() : "";
 		activeParticles.clear();
+		pendingPreviews.clear();
+		previewTheme = SpecialTrackTheme.NONE;
+		previewThemeUntilMs = 0L;
 		lastTriggeredLineIdx = -1;
 		lastTriggeredChunkIdx = -1;
 		lastAudioPosMs = -1L;
