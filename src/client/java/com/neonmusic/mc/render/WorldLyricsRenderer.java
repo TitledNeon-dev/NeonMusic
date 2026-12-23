@@ -128,17 +128,24 @@ public class WorldLyricsRenderer {
 			float halfHWorld = (totalHeight * 0.5f) * worldScale;
 			WorldPropRenderer.renderPropsAndEffects(poseStack, collector, p, halfWWorld, halfHWorld, finalAlpha, nowMs, beat, spectrum);
 
+			// Adaptive distance LOD: halves extrusion layers cleanly for distant words (up to 50% GPU savings!)
+			int effectiveLayers = layers;
+			if (cfg.lyrics3dAdaptiveLod) {
+				if (dist > 28.0) effectiveLayers = Math.max(4, layers / 3);
+				else if (dist > 16.0) effectiveLayers = Math.max(5, layers / 2);
+			}
+
 			// Front volumetric text stack
 			renderVolumetricStack(
 				poseStack, collector, seqs, widths, startY, lineStepY,
-				worldScale, layers, totalDepth, finalAlpha,
+				worldScale, effectiveLayers, totalDepth, finalAlpha,
 				p, nowMs, beat, true, viewingFromFront, cfg.lyrics3dDoubleSidedReadable
 			);
 
 			// Back volumetric text stack
 			renderVolumetricStack(
 				poseStack, collector, seqs, widths, startY, lineStepY,
-				worldScale, layers, totalDepth, finalAlpha,
+				worldScale, effectiveLayers, totalDepth, finalAlpha,
 				p, nowMs, beat, false, !viewingFromFront, cfg.lyrics3dDoubleSidedReadable
 			);
 

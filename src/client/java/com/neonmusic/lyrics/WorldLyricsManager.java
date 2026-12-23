@@ -506,7 +506,8 @@ public class WorldLyricsManager {
 			lastLyricSpawnMs = System.currentTimeMillis();
 		}
 		activeParticles.add(particle);
-		while (activeParticles.size() > MAX_ACTIVE_PARTICLES) {
+		int maxAllowed = Math.max(8, Math.min(48, cfg.lyrics3dMaxActive));
+		while (activeParticles.size() > maxAllowed) {
 			activeParticles.remove(0);
 		}
 

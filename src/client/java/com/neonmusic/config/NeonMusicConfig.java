@@ -134,6 +134,8 @@ public class NeonMusicConfig {
 	public boolean lyrics3dAtmosphericEffects = true;
 	public boolean lyrics3dIncludeUnsynced = false;
 	public boolean lyrics3dDoubleSidedReadable = true;
+	public int lyrics3dMaxActive = 28;
+	public boolean lyrics3dAdaptiveLod = true;
 
 	private transient Path filePath;
 
@@ -215,6 +217,7 @@ public class NeonMusicConfig {
 		lyrics3dFadeOutSeconds = clamp(lyrics3dFadeOutSeconds, 0.15f, 1.8f);
 		lyrics3dDriftSpeed = clamp(lyrics3dDriftSpeed, 0.0f, 0.14f);
 		lyrics3dOffsetMs = Math.max(-500, Math.min(600, lyrics3dOffsetMs));
+		lyrics3dMaxActive = Math.max(8, Math.min(48, lyrics3dMaxActive));
 	}
 
 	public synchronized void save() {
@@ -306,6 +309,8 @@ public class NeonMusicConfig {
 		lyrics3dAtmosphericEffects = true;
 		lyrics3dIncludeUnsynced = false;
 		lyrics3dDoubleSidedReadable = true;
+		lyrics3dMaxActive = 28;
+		lyrics3dAdaptiveLod = true;
 	}
 
 	public void resetAllKeepToken() {

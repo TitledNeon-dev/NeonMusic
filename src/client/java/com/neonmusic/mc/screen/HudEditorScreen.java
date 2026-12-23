@@ -216,6 +216,10 @@ public class HudEditorScreen extends Screen {
 			() -> c.lyrics3dExtrusionDepth, v -> c.lyrics3dExtrusionDepth = v, v -> String.format("%.2f бл.", v)));
 		lyricItems.add(new SliderSpec("Слои экструзии", "Больше слоёв = монолитнее 3D, меньше = выше FPS", 6f, 24f,
 			() -> (float) c.lyrics3dExtrusionLayers, v -> c.lyrics3dExtrusionLayers = Math.round(v), v -> Math.round(v) + " сл."));
+		lyricItems.add(new SliderSpec("Лимит 3D-слов", "Максимум одновременно висящих 3D-скульптур в мире", 8f, 48f,
+			() -> (float) c.lyrics3dMaxActive, v -> c.lyrics3dMaxActive = Math.round(v), v -> Math.round(v) + " шт."));
+		lyricItems.add(new ToggleSpec("Адаптивный LOD (FPS)", "Автоматически облегчает 3D-слои у далёких слов ради высокого FPS", () -> c.lyrics3dAdaptiveLod ? "ВКЛ" : "ВЫКЛ",
+			() -> c.lyrics3dAdaptiveLod, () -> c.lyrics3dAdaptiveLod = !c.lyrics3dAdaptiveLod));
 		lyricItems.add(new SliderSpec("Всплытие вверх", "Скорость плавного дрейфа слов вверх", 0.0f, 0.12f,
 			() -> c.lyrics3dDriftSpeed, v -> c.lyrics3dDriftSpeed = v, v -> String.format("%.3f", v)));
 
