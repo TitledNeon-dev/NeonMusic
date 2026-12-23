@@ -2,6 +2,11 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.2.3] — Marquee Scissor Fix, Bottom Lyrics Reliability & Hotkeys Modal Layout
+- **Fixed broken marquee scrolling & vanishing bottom lyrics in HUD (`MusicHudRenderer.drawMarqueeText`)**: in Minecraft 26.4, `GuiGraphicsExtractor.enableScissor()` automatically transforms coordinates by the active `g.pose()` matrix. Pre-transforming scissor bounds by `bounds.x()/bounds.y()/bounds.scale()` double-shifted the clip box off the HUD card, hiding long bottom lyric lines and clipping scrolling titles erratically! Switched to exact local coordinates + silky sub-pixel continuous circular scrolling that resets cleanly to the start on every new lyric line or track.
+- **Improved HUD bottom lyrics intro handling**: displays `"Вступление..."` (and upcoming first line 3.5s prior) during song intros with synced LRC lyrics, and restores fallback hints in Vinyl Disc style.
+- **Fixed text overlap in `?` Hotkeys modal (`MusicBrowserScreen.renderHotkeysModal`)**: widened modal dynamically and computed left-column width from actual rendered font metrics so commands like `/nm theme <шаблон>` never collide with their descriptions.
+
 ## [v1.2.2] — Bottom Player Bar Icon Spacing Fix
 - **Fixed overlapping Wave («Волна по треку») & Shuffle buttons in bottom player bar**: anchored Like (`cx - 98`) and Wave (`cx - 80`) relative to the center transport controls with a clean gap before Shuffle (`cx - 56`), dynamically sizing track title/artist width (`metaW`) and aligning all bottom bar icons and click hitboxes to the same centerline at all window sizes (`450–656 px`).
 

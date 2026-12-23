@@ -898,8 +898,27 @@ public class MusicBrowserScreen extends Screen {
 
 	private void renderHotkeysModal(GuiGraphicsExtractor g) {
 		g.fill(winX, winY, winX + winW, winY + winH, 0xBB050508);
-		int mw = Math.min(340, winW - 40);
-		int mh = 198;
+		String[][] rows = {
+			{"[M] / [H]", "Открыть хаб / Редактор HUD и 3D-текста"},
+			{"[K] / [Space]", "Пауза / Воспроизведение"},
+			{"[ [ ] / [ ] ]", "Предыдущий / Следующий трек"},
+			{"[L] / [O]", "Лайк треку / Вкл-Выкл 3D-текст"},
+			{"[=] / [-]", "Громкость +5% / -5% (OSD)"},
+			{"ПКМ по треку", "Добавить трек «Играть следующим»"},
+			{"Чат [T] + HUD", "Кнопки, перемотка + колёсико громкости"},
+			{"/nm play <текст>", "Найти и сразу включить трек из чата"},
+			{"/nm now / mute", "Карточка трека в чат / Быстрый Mute"},
+			{"/nm radio / dislike", "Волна по треку / обучить Волну (дизлайк)"},
+			{"/nm theme <шаблон>", "Своя 3D-тема (cyber/winter/sakura...)"}
+		};
+
+		int maxKeyW = 80;
+		for (String[] r : rows) {
+			int w = this.font.width(UiRenderHelper.uiText(r[0], UiRenderHelper.YM_YELLOW));
+			if (w > maxKeyW) maxKeyW = w;
+		}
+		int mw = Math.min(416, winW - 24);
+		int mh = 54 + rows.length * 14;
 		int mx0 = winX + (winW - mw) / 2;
 		int my0 = winY + (winH - mh) / 2;
 
@@ -908,26 +927,16 @@ public class MusicBrowserScreen extends Screen {
 		g.text(this.font, UiRenderHelper.uiText("Горячие клавиши и команды NeonMusic", UiRenderHelper.YM_YELLOW),
 			mx0 + 16, my0 + 14, UiRenderHelper.YM_YELLOW, false);
 
-		String[][] rows = {
-			{"[M] / [H]", "Открыть хаб / Редактор HUD и 3D-текста"},
-			{"[K] / [Space]", "Пауза / Воспроизведение"},
-			{"[ [ ] / [ ] ]", "Предыдущий / Следующий трек"},
-			{"[L] / [O]", "Лайк треку / Вкл-Выкл 3D-текст"},
-			{"[=] / [-]", "Громкость +5% / -5% (OSD)"},
-			{"ПКМ по треку", "Добавить трек «Играть следующим»"},
-			{"Чат [T] + HUD", "Кнопки на плеере + колёсико громкости"},
-			{"/nm play <текст>", "Найти и сразу включить трек из чата"},
-			{"/nm radio / dislike", "Волна по треку / обучить Волну (дизлайк)"},
-			{"/nm theme <шаблон>", "Своя 3D-тема трека (cyber/winter/sakura...)"}
-		};
+		int descX = mx0 + 16 + maxKeyW + 14;
+		int descMaxW = Math.max(80, (mx0 + mw - 14) - descX);
 		int ry = my0 + 34;
 		for (String[] r : rows) {
 			g.text(this.font, UiRenderHelper.uiText(r[0], UiRenderHelper.YM_YELLOW), mx0 + 16, ry, UiRenderHelper.YM_YELLOW, false);
-			g.text(this.font, UiRenderHelper.fitUiText(this.font, r[1], mw - 122, UiRenderHelper.YM_TEXT), mx0 + 114, ry, UiRenderHelper.YM_TEXT, false);
+			g.text(this.font, UiRenderHelper.fitUiText(this.font, r[1], descMaxW, UiRenderHelper.YM_TEXT), descX, ry, UiRenderHelper.YM_TEXT, false);
 			ry += 14;
 		}
 		g.text(this.font, UiRenderHelper.uiText("Кликните в любом месте, чтобы закрыть", UiRenderHelper.YM_TEXT_DIM),
-			mx0 + 16, my0 + mh - 18, UiRenderHelper.YM_TEXT_DIM, false);
+			mx0 + 16, my0 + mh - 16, UiRenderHelper.YM_TEXT_DIM, false);
 	}
 
 	@Override

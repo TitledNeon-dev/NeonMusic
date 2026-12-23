@@ -53,6 +53,9 @@ public class MusicHudRenderer {
 	private float frostAlpha = 0.0f;
 	private long lastFrameNano = 0L;
 
+	private record MarqueeState(String text, long startedAtMs) {}
+	private final java.util.Map<String, MarqueeState> marqueeStates = new java.util.HashMap<>();
+
 	public MusicHudRenderer(MusicPlayerController controller, CoverTextureManager covers) {
 		this.controller = controller;
 		this.covers = covers;
@@ -274,8 +277,8 @@ public class MusicHudRenderer {
 
 		int visW = cfg.hudAudioVisualizer ? 30 : 0;
 		int mutedCol = cfg.hudHighContrast ? 0xFFD6D6E2 : UiRenderHelper.YM_TEXT_MUTED;
-		drawMarqueeText(g, font, bounds, title, tx, 21, rightW, cfg.hudHighContrast ? 0xFFFFFFFF : UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll);
-		drawMarqueeText(g, font, bounds, artist, tx, 33, rightW - visW, mutedCol, cfg.hudMarqueeScroll);
+		drawMarqueeText(g, font, "title", title, tx, 21, rightW, cfg.hudHighContrast ? 0xFFFFFFFF : UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll, false);
+		drawMarqueeText(g, font, "artist", artist, tx, 33, rightW - visW, mutedCol, cfg.hudMarqueeScroll, false);
 
 		if (cfg.hudAudioVisualizer) {
 			drawSmoothEqualizer(g, w - 34, 31, 24, 11, bands, UiRenderHelper.YM_YELLOW, accent, 5);
@@ -303,7 +306,7 @@ public class MusicHudRenderer {
 		if (cfg.hudShowLyricsPreview) {
 			String lyricLine = resolveActiveLyricLine(posMs, editorPreview);
 			if (!lyricLine.isBlank()) {
-				drawMarqueeText(g, font, bounds, lyricLine, 10, 65, w - 20, UiRenderHelper.YM_YELLOW_HOVER, cfg.hudMarqueeScroll);
+				drawMarqueeText(g, font, "lyric", lyricLine, 10, 65, w - 20, UiRenderHelper.YM_YELLOW_HOVER, cfg.hudMarqueeScroll, true);
 			} else {
 				String hint = track != null ? "Нажмите [M] • [H] редактор" : "Нажмите [M] чтобы открыть";
 				g.text(font, UiRenderHelper.fitUiText(font, hint, w - 20, UiRenderHelper.YM_TEXT_DIM),
@@ -364,12 +367,12 @@ public class MusicHudRenderer {
 		String title = track != null ? track.title() : (editorPreview ? "Звёздное лето" : "Ничего не играет");
 		String artist = track != null ? track.artistsDisplay() : (editorPreview ? "Виниловый режим" : "Нажмите [M]");
 
-		drawMarqueeText(g, font, bounds, title, tx, 11, rightW - 14, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll);
+		drawMarqueeText(g, font, "title", title, tx, 11, rightW - 14, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll, false);
 		if (track != null && controller.isTrackLiked(track)) {
 			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.HEART_FILLED, w - 19, 10, 10, UiRenderHelper.YM_LIKE_RED);
 		}
 		int visW = cfg.hudAudioVisualizer ? 30 : 0;
-		drawMarqueeText(g, font, bounds, artist, tx, 23, rightW - visW, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll);
+		drawMarqueeText(g, font, "artist", artist, tx, 23, rightW - visW, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll, false);
 		if (cfg.hudAudioVisualizer) {
 			drawSmoothEqualizer(g, w - 34, 21, 24, 12, bands, UiRenderHelper.YM_YELLOW, accent, 5);
 		}
@@ -387,7 +390,11 @@ public class MusicHudRenderer {
 		if (cfg.hudShowLyricsPreview) {
 			String lyricLine = resolveActiveLyricLine(posMs, editorPreview);
 			if (!lyricLine.isBlank()) {
-				drawMarqueeText(g, font, bounds, lyricLine, 10, 61, w - 20, UiRenderHelper.YM_YELLOW_HOVER, cfg.hudMarqueeScroll);
+				drawMarqueeText(g, font, "lyric", lyricLine, 10, 61, w - 20, UiRenderHelper.YM_YELLOW_HOVER, cfg.hudMarqueeScroll, true);
+			} else {
+				String hint = track != null ? "Нажмите [M] • [H] редактор" : "Нажмите [M] чтобы открыть";
+				g.text(font, UiRenderHelper.fitUiText(font, hint, w - 20, UiRenderHelper.YM_TEXT_DIM),
+					10, 61, UiRenderHelper.YM_TEXT_DIM, false);
 			}
 		}
 	}
@@ -417,8 +424,8 @@ public class MusicHudRenderer {
 		String title = track != null ? track.title() : (editorPreview ? "Звёздное лето" : "Яндекс Музыка");
 		String artist = track != null ? track.artistsDisplay() : (editorPreview ? "Компактный режим" : "Нажмите [M]");
 
-		drawMarqueeText(g, font, bounds, title, tx, 9, tw, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll);
-		drawMarqueeText(g, font, bounds, artist, tx, 21, tw, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll);
+		drawMarqueeText(g, font, "title", title, tx, 9, tw, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll, false);
+		drawMarqueeText(g, font, "artist", artist, tx, 21, tw, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll, false);
 
 		if (cfg.hudAudioVisualizer) {
 			drawSmoothEqualizer(g, w - 32, 13, 24, 14, bands, UiRenderHelper.YM_YELLOW, accent, 5);
@@ -456,8 +463,8 @@ public class MusicHudRenderer {
 		String title = track != null ? track.title() : (editorPreview ? "Звёздное лето" : "NeonMusic");
 		String artist = track != null ? track.artistsDisplay() : (editorPreview ? "Капсула" : "Яндекс Музыка [M]");
 
-		drawMarqueeText(g, font, bounds, title, tx, 7, tw, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll);
-		drawMarqueeText(g, font, bounds, artist, tx, 18, tw, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll);
+		drawMarqueeText(g, font, "title", title, tx, 7, tw, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll, false);
+		drawMarqueeText(g, font, "artist", artist, tx, 18, tw, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll, false);
 
 		if (cfg.hudAudioVisualizer) {
 			drawSmoothEqualizer(g, w - 34, 11, 22, 13, bands, UiRenderHelper.YM_YELLOW, accent, 5);
@@ -496,8 +503,8 @@ public class MusicHudRenderer {
 		int tw = w - tx - 44;
 		String title = track != null ? track.title() : (editorPreview ? "Звёздное лето" : "Спектр-бар");
 		String artist = track != null ? track.artistsDisplay() : (editorPreview ? "16-полосный Goertzel DFT" : "Нажмите [M]");
-		drawMarqueeText(g, font, bounds, title, tx, 8, tw, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll);
-		drawMarqueeText(g, font, bounds, artist, tx, 20, tw, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll);
+		drawMarqueeText(g, font, "title", title, tx, 8, tw, UiRenderHelper.YM_TEXT, cfg.hudMarqueeScroll, false);
+		drawMarqueeText(g, font, "artist", artist, tx, 20, tw, UiRenderHelper.YM_TEXT_MUTED, cfg.hudMarqueeScroll, false);
 
 		long posMs = track != null ? controller.audio().getPositionMs() : (editorPreview ? 84_000L : 0L);
 		long durMs = track != null ? Math.max(1L, track.durationMs()) : (editorPreview ? 215_000L : 1L);
@@ -529,11 +536,14 @@ public class MusicHudRenderer {
 	}
 
 	/**
-	 * Smoothly scrolls overflowing text back-and-forth with cozy pauses at both ends (like Yandex/Apple Music).
+	 * Smooth, sub-pixel seamless marquee ticker anchored strictly in local HUD coordinates.
+	 * NOTE: MC 26.4 GuiGraphicsExtractor.enableScissor() automatically applies g.pose() (translate + scale),
+	 * so scissor coordinates MUST be local HUD coords (never pre-transformed by bounds.x()/bounds.scale()!).
+	 * Resets cleanly to offset 0 whenever the track title or lyric line changes.
 	 */
-	private static void drawMarqueeText(
-		GuiGraphicsExtractor g, Font font, HudBounds bounds,
-		String text, int localX, int localY, int maxWidth, int color, boolean allowMarquee
+	private void drawMarqueeText(
+		GuiGraphicsExtractor g, Font font, String slotKey,
+		String text, int localX, int localY, int maxWidth, int color, boolean allowMarquee, boolean fastLyric
 	) {
 		if (text == null || text.isEmpty() || maxWidth <= 8) return;
 		MutableComponent full = UiRenderHelper.uiText(text, color);
@@ -542,29 +552,33 @@ public class MusicHudRenderer {
 			g.text(font, UiRenderHelper.fitUiText(font, text, maxWidth, color), localX, localY, color, false);
 			return;
 		}
-		int overflow = fullW - maxWidth + 6;
-		double speedPxPerSec = 22.0;
-		double travelSec = overflow / speedPxPerSec;
-		double pauseSec = 1.6;
-		double cycleSec = pauseSec + travelSec + pauseSec + travelSec;
-		double t = (System.currentTimeMillis() * 0.001) % cycleSec;
-		double offset;
-		if (t < pauseSec) {
-			offset = 0.0;
-		} else if (t < pauseSec + travelSec) {
-			offset = ((t - pauseSec) / travelSec) * overflow;
-		} else if (t < pauseSec + travelSec + pauseSec) {
-			offset = overflow;
-		} else {
-			offset = (1.0 - (t - (pauseSec * 2 + travelSec)) / travelSec) * overflow;
+
+		long now = System.currentTimeMillis();
+		MarqueeState prev = marqueeStates.get(slotKey);
+		if (prev == null || !text.equals(prev.text())) {
+			prev = new MarqueeState(text, now);
+			marqueeStates.put(slotKey, prev);
 		}
 
-		int scX0 = bounds.x() + Math.round(localX * bounds.scale());
-		int scY0 = bounds.y() + Math.round((localY - 2) * bounds.scale());
-		int scX1 = bounds.x() + Math.round((localX + maxWidth) * bounds.scale());
-		int scY1 = bounds.y() + Math.round((localY + 12) * bounds.scale());
-		g.enableScissor(scX0, scY0, scX1, scY1);
-		g.text(font, full, localX - (int) Math.round(offset), localY, color, false);
+		int gap = 28;
+		int loopDist = fullW + gap;
+		double speedPxPerSec = fastLyric ? 34.0 : 24.0;
+		double pauseSec = fastLyric ? 0.55 : 1.35;
+		double scrollSec = loopDist / speedPxPerSec;
+		double cycleSec = pauseSec + scrollSec;
+
+		double elapsedSec = Math.max(0.0, (now - prev.startedAtMs()) * 0.001) % cycleSec;
+		double offset = (elapsedSec <= pauseSec) ? 0.0 : ((elapsedSec - pauseSec) * speedPxPerSec);
+
+		// Local-space scissor box (GuiGraphicsExtractor applies the active HUD translate + scale matrix!)
+		g.enableScissor(localX, localY - 2, localX + maxWidth, localY + font.lineHeight + 3);
+		g.pose().pushMatrix();
+		g.pose().translate(-(float) offset, 0.0f);
+		g.text(font, full, localX, localY, color, false);
+		if (offset > 0.5 && (localX + loopDist - offset) < (localX + maxWidth)) {
+			g.text(font, full, localX + loopDist, localY, color, false);
+		}
+		g.pose().popMatrix();
 		g.disableScissor();
 	}
 
@@ -660,8 +674,19 @@ public class MusicHudRenderer {
 		if (!track.id().equals(controller.audio().getPlayingTrackId())) return "";
 		if (!com.neonmusic.api.YandexMusicApi.stripAlbumId(track.id()).equals(lyr.trackId())) return "";
 		if (!lyr.synced() && !controller.config().lyrics3dIncludeUnsynced) return "";
-		int idx = lyr.findActiveLineIndex(posMs + controller.config().getEffectiveLyricOffsetMs(track.id()));
-		if (idx < 0 || idx >= lyr.lines().size()) return "";
+		long syncPos = posMs + controller.config().getEffectiveLyricOffsetMs(track.id());
+		int idx = lyr.findActiveLineIndex(syncPos);
+		if (idx < 0) {
+			if (lyr.synced() && !lyr.lines().isEmpty()) {
+				LyricsData.LyricLine first = lyr.lines().get(0);
+				if (first.startMs() - syncPos <= 3500L) {
+					return first.text();
+				}
+				return "Вступление...";
+			}
+			return "";
+		}
+		if (idx >= lyr.lines().size()) return "";
 		return lyr.lines().get(idx).text();
 	}
 
