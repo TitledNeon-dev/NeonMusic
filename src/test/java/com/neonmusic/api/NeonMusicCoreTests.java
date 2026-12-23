@@ -1,0 +1,206 @@
+package com.neonmusic.api;
+
+import com.neonmusic.api.model.LyricsData;
+import com.neonmusic.api.model.TrackInfo;
+import com.neonmusic.audio.Mp3AudioEngine;
+import com.neonmusic.config.ListeningHistoryStore;
+import com.neonmusic.config.NeonMusicConfig;
+import com.neonmusic.lyrics.SpecialTrackTheme;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class NeonMusicCoreTests {
+	@Test
+	void parsesStandardAndMultiTimestampLrc() {
+		String lrc = """
+			[ti:Test Song]
+			[00:05.20] Первая строка песни
+			[00:09.50][00:30.00] Припев в небесах
+			[00:14.125] <00:14.20>Бежим <00:14.80>вперёд
+			""";
+
+		LyricsData data = LyricsData.parseLrc("12345", lrc, 180_000L, "Author");
+		assertTrue(data.synced());
+		assertEquals(4, data.lines().size());
+		assertEquals(5200L, data.lines().get(0).startMs());
+		assertEquals("Первая строка песни", data.lines().get(0).text());
+		assertEquals(9500L, data.lines().get(1).startMs());
+		assertEquals("Припев в небесах", data.lines().get(1).text());
+		assertEquals(14125L, data.lines().get(2).startMs());
+		assertEquals("Бежим вперёд", data.lines().get(2).text());
+		assertEquals(30_000L, data.lines().get(3).startMs());
+
+		assertEquals(-1, data.findActiveLineIndex(1000L));
+		assertEquals(0, data.findActiveLineIndex(6000L));
+		assertEquals(1, data.findActiveLineIndex(11_000L));
+		assertEquals(2, data.findActiveLineIndex(15_000L));
+		assertEquals(3, data.findActiveLineIndex(35_000L));
+	}
+
+	@Test
+	void fallsBackToDistributedPlainTextLyrics() {
+		String plain = "Строка один\n\nСтрока два\nСтрока три\n";
+		LyricsData data = LyricsData.parsePlainText("99", plain, 120_000L, "");
+		assertFalse(data.synced());
+		assertEquals(3, data.lines().size());
+		assertTrue(data.lines().get(0).startMs() < data.lines().get(1).startMs());
+		assertTrue(data.lines().get(1).startMs() < data.lines().get(2).startMs());
+	}
+
+	@Test
+	void normalizesOAuthTokensAndRedirectUrls() {
+		assertEquals("y0_AgAAAAB123", YandexMusicApi.normalizeToken("OAuth y0_AgAAAAB123"));
+		assertEquals("y0_XYZ789", YandexMusicApi.normalizeToken("https://music.yandex.ru/#access_token=y0_XYZ789&token_type=bearer&expires_in=31536000"));
+		assertEquals("123456", YandexMusicApi.stripAlbumId("123456:7890"));
+	}
+
+	@Test
+	void buildsConcreteYandexCoverUrl() {
+		TrackInfo t = new TrackInfo("1", "2", "Title", List.of("Artist A", "Artist B"),
+			"Album", 200_000L, "avatars.yandex.net/get-music-content/123/abc/%%", true, true, true);
+		assertEquals("https://avatars.yandex.net/get-music-content/123/abc/200x200", t.coverUrl(200));
+		assertEquals("Artist A, Artist B", t.artistsDisplay());
+	}
+
+	@Test
+	void chunksLyricsRhythmicallyWithoutOrphanPrepositions() {
+		List<String> chunks = com.neonmusic.lyrics.WorldLyricsManager.buildRhythmicChunks("Мы бежим в ночном городе и поём");
+		assertEquals(List.of("Мы бежим", "в ночном", "городе", "и поём"), chunks);
+	}
+
+	@Test
+	void detectsAllThreeSpecialTrackThemesAndAssigns3dProps() {
+		TrackInfo rust = new TrackInfo("115640238", "1", "Клановая жизнь", List.of("forestdump"), "", 168220L, "", true, true, true);
+		TrackInfo snow1 = new TrackInfo("1195759", "1", "Let It Snow (Remastered)", List.of("Frank Sinatra"), "", 154850L, "", true, true, true);
+		TrackInfo snow2 = new TrackInfo("104400", "1", "Let It Snow, Let It Snow, Let It Snow", List.of("Dean Martin"), "", 117480L, "", true, true, true);
+		TrackInfo nirvana = new TrackInfo("53404", "1", "Smells Like Teen Spirit", List.of("Nirvana"), "", 301450L, "", true, true, true);
+		TrackInfo other = new TrackInfo("999", "1", "Random Track", List.of("Artist"), "", 180000L, "", true, true, true);
+
+		assertEquals(SpecialTrackTheme.RUST_CLAN, SpecialTrackTheme.detect(rust));
+		assertEquals(SpecialTrackTheme.LET_IT_SNOW, SpecialTrackTheme.detect(snow1));
+		assertEquals(SpecialTrackTheme.LET_IT_SNOW, SpecialTrackTheme.detect(snow2));
+		assertEquals(SpecialTrackTheme.NIRVANA_GRUNGE, SpecialTrackTheme.detect(nirvana));
+		assertEquals(SpecialTrackTheme.NONE, SpecialTrackTheme.detect(other));
+
+		// Verify real 3D props (not text tags!) are assigned to key lines
+		assertEquals(SpecialTrackTheme.PropKind.RUST_C4,
+			SpecialTrackTheme.RUST_CLAN.styleForWord("с рейдов", "я таскаю с рейдов loot", 0, 0.5f, true).propKind());
+		assertEquals(SpecialTrackTheme.PropKind.RUST_SULFUR,
+			SpecialTrackTheme.RUST_CLAN.styleForWord("руду фармить", "придётся руду фармить", 1, 0.3f, false).propKind());
+		assertEquals(SpecialTrackTheme.PropKind.RUST_CODELOCK,
+			SpecialTrackTheme.RUST_CLAN.styleForWord("пароль", "открыл дверь пароль", 2, 0.3f, false).propKind());
+		assertEquals(SpecialTrackTheme.PropKind.SNOW_CRYSTAL,
+			SpecialTrackTheme.LET_IT_SNOW.styleForWord("let it snow", "let it snow, let it snow", 0, 0.2f, true).propKind());
+		assertEquals(SpecialTrackTheme.PropKind.SNOW_STAR,
+			SpecialTrackTheme.LET_IT_SNOW.styleForWord("fire", "but the fire is so delightful", 1, 0.2f, false).propKind());
+		assertEquals(SpecialTrackTheme.PropKind.NIRVANA_SMILEY,
+			SpecialTrackTheme.NIRVANA_GRUNGE.styleForWord("entertain us", "here we are now, entertain us", 0, 0.8f, true).propKind());
+
+		// Verify ALL 23 special tracks (3 original + 20 latest Liked) have valid ID detection, badges, preview keys, and styles
+		List<SpecialTrackTheme> all = SpecialTrackTheme.allSpecial();
+		assertEquals(23, all.size());
+		java.util.Set<String> keys = new java.util.HashSet<>();
+		for (SpecialTrackTheme st : all) {
+			assertTrue(keys.add(st.previewKey()), "Duplicate preview key: " + st.previewKey());
+			assertFalse(st.displayBadge().isBlank(), "Missing badge for " + st);
+			assertEquals(3, st.previewLines().size(), "Expected 3 preview lines for " + st);
+			assertEquals(st, SpecialTrackTheme.byPreviewKey(st.previewKey()));
+			var styled = st.styleForWord(st.previewLines().get(0), st.previewLines().get(0), 0, 0.7f, true);
+			assertNotNull(styled.animStyle());
+			assertNotNull(styled.propKind());
+			assertNotNull(styled.stageEffect());
+		}
+
+		// Verify key liked track ID mappings & bespoke 3D props
+		assertEquals(SpecialTrackTheme.DONT_TOUCH, SpecialTrackTheme.detect(new TrackInfo("157480645", "1", "DONT TOUCH", List.of("whitek3d"), "", 147000L, "", true, true, true)));
+		assertEquals(SpecialTrackTheme.SONIC_JEANS, SpecialTrackTheme.detect(new TrackInfo("147644849", "1", "свисают джинсы", List.of("DOFIN"), "", 94000L, "", true, true, true)));
+		assertEquals(SpecialTrackTheme.ARMORCLUB_2, SpecialTrackTheme.detect(new TrackInfo("131079213", "1", "armorclub 2", List.of("FORTUNA 812"), "", 129000L, "", true, true, true)));
+		assertEquals(SpecialTrackTheme.SLEEP_MODE, SpecialTrackTheme.detect(new TrackInfo("148082061", "1", "sleep mode", List.of("onda andar"), "", 172000L, "", true, true, true)));
+		assertEquals(SpecialTrackTheme.ODINOCHESTVO, SpecialTrackTheme.detect(new TrackInfo("127466730", "1", "Одиночество", List.of("Owar1"), "", 92000L, "", true, true, true)));
+		assertEquals(SpecialTrackTheme.POHOZHI_BLIZZARD, SpecialTrackTheme.detect(new TrackInfo("146343472", "1", "похожи", List.of("whylovly"), "", 160000L, "", true, true, true)));
+		assertEquals(SpecialTrackTheme.LOREAL_PARIS, SpecialTrackTheme.detect(new TrackInfo("145120986", "1", "L'OREAL PARIS", List.of("dexey!"), "", 112000L, "", true, true, true)));
+		assertTrue(SpecialTrackTheme.POHOZHI_BLIZZARD.hasFrostVignette());
+		assertEquals(SpecialTrackTheme.StageEffect.LIGHTHOUSE_BEAM,
+			SpecialTrackTheme.SLEEP_MODE.styleForWord("маяк", "рисую маяк", 0, 0.4f, true).stageEffect());
+		assertEquals(SpecialTrackTheme.PropKind.CHERRY_BLOSSOM,
+			SpecialTrackTheme.ODINOCHESTVO.styleForWord("весна", "бесконечное лето или весна", 0, 0.4f, true).propKind());
+	}
+
+	@Test
+	void goertzelSpectrumAnalyzerSeparatesBassAndTrebleCleanly() {
+		float[] bassRing = new float[512];
+		float[] trebleRing = new float[512];
+		int sr = 44100;
+		for (int i = 0; i < 512; i++) {
+			// Pure 82 Hz sub-bass sine wave (matches band 1)
+			bassRing[i] = (float) Math.sin(2.0 * Math.PI * 82.0 * i / sr);
+			// Pure 6200 Hz treble sine wave (matches band 13)
+			trebleRing[i] = (float) Math.sin(2.0 * Math.PI * 6200.0 * i / sr);
+		}
+		float[] bassBands = Mp3AudioEngine.computeGoertzelBands(bassRing, 511, sr);
+		float[] trebleBands = Mp3AudioEngine.computeGoertzelBands(trebleRing, 511, sr);
+
+		assertEquals(16, bassBands.length);
+		for (int i = 0; i < 16; i++) {
+			assertFalse(Float.isNaN(bassBands[i]));
+			assertTrue(bassBands[i] >= 0.0f && bassBands[i] <= 1.0f);
+			assertFalse(Float.isNaN(trebleBands[i]));
+			assertTrue(trebleBands[i] >= 0.0f && trebleBands[i] <= 1.0f);
+		}
+		assertTrue(bassBands[1] > bassBands[13] + 0.35f, "Bass tone must dominate low band over treble band");
+		assertTrue(trebleBands[13] > trebleBands[1] + 0.35f, "Treble tone must dominate high band over bass band");
+	}
+
+	@Test
+	void persistsListeningHistoryAndDeduplicates(@TempDir Path tempDir) {
+		ListeningHistoryStore store = new ListeningHistoryStore(tempDir);
+		TrackInfo t1 = new TrackInfo("115640238", "1", "Клановая жизнь", List.of("forestdump"), "", 168220L, "", true, true, true);
+		TrackInfo t2 = new TrackInfo("53404", "2", "Smells Like Teen Spirit", List.of("Nirvana"), "", 301450L, "", true, true, true);
+
+		store.recordPlayed(t1);
+		store.recordPlayed(t2);
+		store.recordPlayed(t1); // Re-playing t1 moves it back to index 0 without duplicate
+		store.saveNow();
+
+		ListeningHistoryStore reloaded = new ListeningHistoryStore(tempDir);
+		List<TrackInfo> list = reloaded.getRecentTracks();
+		assertEquals(2, list.size());
+		assertEquals("115640238", list.get(0).id());
+		assertEquals("53404", list.get(1).id());
+	}
+
+	@Test
+	void migratesConfigToV5WhilePreservingUserTokenAndHudPos(@TempDir Path tempDir) throws Exception {
+		String oldV3Json = """
+			{
+			  "configVersion": 3,
+			  "yandexToken": "y0_keep_me_safe",
+			  "hudXPercent": 0.77,
+			  "hudYPercent": 0.42
+			}
+			""";
+		Files.writeString(tempDir.resolve("neonmusic.json"), oldV3Json, StandardCharsets.UTF_8);
+
+		NeonMusicConfig migrated = NeonMusicConfig.load(tempDir);
+		assertEquals(5, migrated.configVersion);
+		assertEquals("y0_keep_me_safe", migrated.yandexToken);
+		assertEquals(0.77f, migrated.hudXPercent, 0.001f);
+		assertEquals(0.42f, migrated.hudYPercent, 0.001f);
+		assertTrue(migrated.hudMarqueeScroll);
+		assertTrue(migrated.hudWinterFrostOverlay);
+		assertTrue(migrated.lyrics3dSpecialAnimations);
+
+		migrated.recordSearchQuery("Nirvana");
+		migrated.recordSearchQuery("Let It Snow");
+		migrated.recordSearchQuery("nirvana"); // case-insensitive dedupe -> moves to top
+		assertEquals(2, migrated.recentSearches.size());
+		assertEquals("nirvana", migrated.recentSearches.get(0));
+	}
+}
