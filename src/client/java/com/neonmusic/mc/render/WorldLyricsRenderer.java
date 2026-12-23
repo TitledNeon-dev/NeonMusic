@@ -93,6 +93,12 @@ public class WorldLyricsRenderer {
 			NeonMusicConfig.LyricFontStyle fontStyle = (p.fontOverride != null) ? p.fontOverride : cfg.lyrics3dFont;
 
 			int lineCount = p.lines.size();
+			if (lineCount == 0) {
+				// Pure 3D beat-reactive sculpture (zero-lyrics special tracks & instrumental solos!)
+				WorldPropRenderer.renderPropsAndEffects(poseStack, collector, p, 0.0f, 0.35f, finalAlpha, nowMs, beat, spectrum);
+				poseStack.popPose();
+				continue;
+			}
 			FormattedCharSequence[] seqs = new FormattedCharSequence[lineCount];
 			int[] widths = new int[lineCount];
 			int maxPixelWidth = 0;

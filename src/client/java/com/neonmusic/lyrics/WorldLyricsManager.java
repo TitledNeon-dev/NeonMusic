@@ -43,6 +43,8 @@ public class WorldLyricsManager {
 	private int lastTriggeredLineIdx = -1;
 	private int lastTriggeredChunkIdx = -1;
 	private long lastAudioPosMs = -1L;
+	private long lastLyricSpawnMs = 0L;
+	private long lastBeatPropSpawnMs = 0L;
 	private int spawnSequence = 0;
 
 	// Special track atmosphere & timed staged preview queue
@@ -241,15 +243,34 @@ public class WorldLyricsManager {
 		LyricsData lyrics = controller.getCurrentLyrics();
 
 		// STRICT TRIPLE-LOCK: never spawn lyrics while buffering, paused, or if track/audio/lyrics IDs diverge!
-		if (track == null || lyrics == null || lyrics.isEmpty()) return;
-		if (!audio.isPlaying() || audio.isBuffering()) return;
+		if (track == null || !audio.isPlaying() || audio.isBuffering()) return;
 		if (!track.id().equals(audio.getPlayingTrackId())) return;
-		if (!YandexMusicApi.stripAlbumId(track.id()).equals(lyrics.trackId())) return;
-		if (!lyrics.synced() && !cfg.lyrics3dIncludeUnsynced) return;
 
 		if (!track.id().equals(lastTrackId)) {
 			onTrackChanged(track);
 		}
+
+		SpecialTrackTheme activeSpecial = cfg.lyrics3dSpecialAnimations ? SpecialTrackTheme.detect(track) : SpecialTrackTheme.NONE;
+		float beatNow = audio.getBeatEnergy();
+
+		// Instrumental / zero-lyrics beat-reactive 3D visual prop burst for special tracks!
+		boolean noSyncedLyrics = (lyrics == null || lyrics.isEmpty() || (!lyrics.synced() && !cfg.lyrics3dIncludeUnsynced));
+		if (activeSpecial != SpecialTrackTheme.NONE
+			&& (noSyncedLyrics || nowMs - lastLyricSpawnMs > 3600L)
+			&& beatNow > 0.50f
+			&& nowMs - lastBeatPropSpawnMs > 1450L) {
+			lastBeatPropSpawnMs = nowMs;
+			String sampleHint = activeSpecial.previewLines().isEmpty() ? "" : activeSpecial.previewLines().get(spawnSequence % activeSpecial.previewLines().size());
+			String coverUrl0 = track.coverUrl(200);
+			spawnChoreographed(mc.level, mc.player, List.of(), sampleHint, 0, 1,
+				covers.getAccentColor(coverUrl0), covers.getSecondaryColor(coverUrl0),
+				Math.max(2200L, Math.round(cfg.lyrics3dLifetimeSeconds * 800.0f)),
+				1.10f, true, activeSpecial);
+		}
+
+		if (lyrics == null || lyrics.isEmpty()) return;
+		if (!YandexMusicApi.stripAlbumId(track.id()).equals(lyrics.trackId())) return;
+		if (!lyrics.synced() && !cfg.lyrics3dIncludeUnsynced) return;
 
 		long rawPosMs = audio.getPositionMs();
 		// Detect backward seek OR large forward jump (> 2.5s) -> clear stale words and realign cleanly
@@ -481,6 +502,9 @@ public class WorldLyricsManager {
 			themeStyle.chromaticGlitch()
 		);
 
+		if (!lines.isEmpty()) {
+			lastLyricSpawnMs = System.currentTimeMillis();
+		}
 		activeParticles.add(particle);
 		while (activeParticles.size() > MAX_ACTIVE_PARTICLES) {
 			activeParticles.remove(0);
