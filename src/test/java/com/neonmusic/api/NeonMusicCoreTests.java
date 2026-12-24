@@ -751,4 +751,23 @@ class NeonMusicCoreTests {
 		assertTrue(k1.matches("[a-z0-9_]+"), "Key must be strictly valid Minecraft Identifier path: " + k1);
 		assertTrue(k2.matches("[a-z0-9_]+"), "Key must be strictly valid Minecraft Identifier path: " + k2);
 	}
+
+	@Test
+	void defaultsPauseOnDisconnectToTrueForExistingConfigs(@TempDir Path tempDir) throws Exception {
+		String existingV7Json = """
+			{
+			  "configVersion": 7,
+			  "volume": 0.55
+			}
+			""";
+		Files.writeString(tempDir.resolve("neonmusic.json"), existingV7Json, StandardCharsets.UTF_8);
+
+		NeonMusicConfig loaded = NeonMusicConfig.load(tempDir);
+		assertTrue(loaded.pauseOnDisconnect, "pauseOnDisconnect must default to true even for existing v7 configs");
+		loaded.pauseOnDisconnect = false;
+		loaded.save();
+
+		NeonMusicConfig reloaded = NeonMusicConfig.load(tempDir);
+		assertFalse(reloaded.pauseOnDisconnect, "User override pauseOnDisconnect=false must persist cleanly");
+	}
 }

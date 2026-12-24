@@ -387,6 +387,8 @@ public class HudEditorScreen extends Screen {
 			() -> c.duckMinecraftMusic, () -> c.duckMinecraftMusic = !c.duckMinecraftMusic));
 		audioItems.add(new ToggleSpec("Пауза при паузе мира (ESC)", "Ставить трек на паузу при открытии меню паузы", () -> c.pauseOnGamePause ? "ВКЛ" : "ВЫКЛ",
 			() -> c.pauseOnGamePause, () -> c.pauseOnGamePause = !c.pauseOnGamePause));
+		audioItems.add(new ToggleSpec("Пауза при выходе из мира", "Автоматически ставить музыку на паузу при выходе с сервера или из мира", () -> c.pauseOnDisconnect ? "ВКЛ" : "ВЫКЛ",
+			() -> c.pauseOnDisconnect, () -> c.pauseOnDisconnect = !c.pauseOnDisconnect));
 		audioItems.add(new ToggleSpec("Таймер сна", "Плавное затухание громкости и автопауза через 15/30/60 мин (или /nm sleep)",
 			() -> {
 				long rem = controller.getSleepTimerRemainingSec();

@@ -241,6 +241,7 @@ public class NeonMusicConfig {
 	public boolean duckMinecraftMusic = true;
 	public boolean notifyOnTrackChange = false;
 	public boolean pauseOnGamePause = false;
+	public boolean pauseOnDisconnect = true;
 	public List<String> recentSearches = new ArrayList<>();
 	public Map<String, Integer> perTrackOffsets = new HashMap<>();
 
@@ -558,6 +559,7 @@ public class NeonMusicConfig {
 		duckMinecraftMusic = true;
 		notifyOnTrackChange = false;
 		pauseOnGamePause = false;
+		pauseOnDisconnect = true;
 	}
 
 	/**

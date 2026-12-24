@@ -675,6 +675,10 @@ public class NeonMusicClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			presenceManager.onDisconnectWorld(client);
 			lyricsManager.clear();
+			if (config.pauseOnDisconnect && controller.audio().isPlaying()) {
+				controller.audio().pause();
+			}
+			autoPausedByGameMenu = false;
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {

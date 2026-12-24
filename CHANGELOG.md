@@ -2,6 +2,11 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.9] — Auto-Pause on World/Server Disconnect
+- **Auto-Pause on Leaving a World or Server (`pauseOnDisconnect = true` by default)**: music now smoothly pauses on the current timestamp whenever you disconnect from a server or exit a singleplayer world so it stops playing in the main menu, ready to resume when you return!
+- Configurable in `H` → `Аудио` → **`Пауза при выходе из мира`**.
+- Expanded automated test suite to **35 JUnit tests**.
+
 ## [v1.3.8] — Hotfix: Pink/Black Missing Texture on 3D Overhead Player Card
 - **Fixed missing pink-and-black checkerboard texture on 3D overhead player cover & blurred glass backdrop (`CoverTextureManager`)**:
   - Previously, background cover loader threads removed `url` from `inFlight` inside `finally` *before* `mc.execute(...)` finished uploading and caching the cover on the Render Thread. Fast disk-cache hits triggered a second concurrent upload for the same `url` with the exact same `Identifier`, and `closeEntry(replaced)` called `TextureManager.release(id)`, deleting the newly registered live texture!
