@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
 /**
@@ -65,6 +66,7 @@ public class CoverTextureManager {
 	private final Map<String, CoverEntry> cache = new LinkedHashMap<>(32, 0.75f, true);
 	private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
 	private final Map<String, Long> failedCooldownUntil = new ConcurrentHashMap<>();
+	private final AtomicLong worldTexSeq = new AtomicLong(1L);
 	private volatile boolean closed = false;
 
 	public CoverTextureManager(YandexMusicApi api) {
@@ -104,6 +106,7 @@ public class CoverTextureManager {
 
 		try {
 			loader.execute(() -> {
+				boolean handoffToRenderThread = false;
 				try {
 					if (closed) return;
 					byte[] raw = readFromDiskCache(url);
@@ -127,32 +130,44 @@ public class CoverTextureManager {
 					if (closed) return;
 					Minecraft mc = Minecraft.getInstance();
 					if (mc == null) return;
+					handoffToRenderThread = true;
 					mc.execute(() -> {
-						if (closed) return;
 						TextureResources coverTex = null;
 						TextureResources blurTex = null;
 						Identifier coverWorldId = null;
 						Identifier blurWorldId = null;
 						try {
-							String hashHex = Integer.toHexString(url.hashCode());
+							if (closed) return;
+							synchronized (cache) {
+								if (cache.containsKey(url)) {
+									return;
+								}
+							}
+							long seq = worldTexSeq.getAndIncrement();
+							String uniqueSuffix = buildUniqueTextureKey(seq, url);
 							var sampler = RetinaUiAssets.linearSampler();
 							try (NativeImage niCover = NativeImage.read(coverPng)) {
 								coverTex = TextureResources.from2dImage(
-									() -> "neonmusic_cover_" + hashHex,
+									() -> "neonmusic_cover_" + uniqueSuffix,
 									niCover, sampler
 								);
 							}
 							try (NativeImage niBlur = NativeImage.read(blurPng)) {
 								blurTex = TextureResources.from2dImage(
-									() -> "neonmusic_blur_" + hashHex,
+									() -> "neonmusic_blur_" + uniqueSuffix,
 									niBlur, sampler
 								);
 							}
 
-							coverWorldId = McCompat.modId("dynamic/cover_" + hashHex);
-							blurWorldId = McCompat.modId("dynamic/blur_" + hashHex);
-							mc.getTextureManager().registerProvider(coverWorldId, new ExternalTextureProvider(coverTex));
-							mc.getTextureManager().registerProvider(blurWorldId, new ExternalTextureProvider(blurTex));
+							var texMgr = mc.getTextureManager();
+							if (texMgr != null) {
+								coverWorldId = McCompat.modId("dynamic/cover_" + uniqueSuffix);
+								blurWorldId = McCompat.modId("dynamic/blur_" + uniqueSuffix);
+								texMgr.registerProvider(coverWorldId, new ExternalTextureProvider(coverTex));
+								texMgr.registerProvider(blurWorldId, new ExternalTextureProvider(blurTex));
+								texMgr.getTexture(coverWorldId);
+								texMgr.getTexture(blurWorldId);
+							}
 
 							failedCooldownUntil.remove(url);
 							CoverEntry entry = new CoverEntry(coverTex, blurTex, coverWorldId, blurWorldId, palette[0], palette[1]);
@@ -171,18 +186,32 @@ public class CoverTextureManager {
 						} catch (Exception e) {
 							closeEntry(new CoverEntry(coverTex, blurTex, coverWorldId, blurWorldId, 0, 0));
 							failedCooldownUntil.put(url, System.currentTimeMillis() + RETRY_COOLDOWN_MS);
+						} finally {
+							// CRITICAL: keep url in inFlight until cache.put() completes on the Render thread!
+							inFlight.remove(url);
 						}
 					});
 				} catch (Exception e) {
 					failedCooldownUntil.put(url, System.currentTimeMillis() + RETRY_COOLDOWN_MS);
 				} finally {
-					inFlight.remove(url);
+					if (!handoffToRenderThread) {
+						inFlight.remove(url);
+					}
 				}
 			});
 		} catch (java.util.concurrent.RejectedExecutionException ignored) {
 			inFlight.remove(url);
 		}
 		return null;
+	}
+
+	/**
+	 * Builds a strictly unique Identifier-safe key per GPU texture upload so releasing a replaced
+	 * or evicted CoverEntry can NEVER accidentally release a live TextureManager registration.
+	 */
+	public static String buildUniqueTextureKey(long sequence, String url) {
+		int hash = url != null ? url.hashCode() : 0;
+		return Long.toUnsignedString(sequence) + "_" + Integer.toHexString(hash);
 	}
 
 	private Path cacheFileForUrl(String url) {

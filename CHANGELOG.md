@@ -2,6 +2,12 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.8] — Hotfix: Pink/Black Missing Texture on 3D Overhead Player Card
+- **Fixed missing pink-and-black checkerboard texture on 3D overhead player cover & blurred glass backdrop (`CoverTextureManager`)**:
+  - Previously, background cover loader threads removed `url` from `inFlight` inside `finally` *before* `mc.execute(...)` finished uploading and caching the cover on the Render Thread. Fast disk-cache hits triggered a second concurrent upload for the same `url` with the exact same `Identifier`, and `closeEntry(replaced)` called `TextureManager.release(id)`, deleting the newly registered live texture!
+  - Fixed by keeping `inFlight` locked until the Render Thread finishes `cache.put(...)` AND assigning every uploaded world cover/blur texture a strictly unique monotonic `Identifier` (`dynamic/cover_<seq>_<hash>`) so eviction or replacement can never release an active texture.
+- Added regression test (**34 JUnit tests** total).
+
 ## [v1.3.7] — Real-Time BPM Detector & 3D World Visualizer 2.0 (Ring Ripples, Halo & Aurora)
 - **Real-Time Live BPM Estimator (`Mp3AudioEngine.BpmTracker`)**: median inter-onset bass beat detector (`74–176 BPM`, zero GC per frame) that automatically scales with Slowed/Nightcore speed! Displays live BPM in the HUD (`hudShowBpm`), Karaoke header, and `/nm now` chat card.
 - **3D Holographic World Visualizer 2.0 (`WorldSpectrumVisualizer`)**: upgraded from 1 fixed ring to **3 selectable 3D visual styles** (`H` → `3D-текст` or `/nm ring [ring|halo|aurora]`) + configurable scale (`60%–180%`):

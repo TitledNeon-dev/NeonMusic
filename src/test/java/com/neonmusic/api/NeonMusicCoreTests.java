@@ -741,4 +741,14 @@ class NeonMusicCoreTests {
 		cfg.clampAll();
 		assertEquals(0.60f, cfg.world3dSpectrumScale, 0.001f);
 	}
+
+	@Test
+	void generatesUniqueIdentifierSafeWorldCoverKeys() {
+		String url = "https://avatars.yandex.net/get-music-content/12345/abc/200x200";
+		String k1 = com.neonmusic.mc.CoverTextureManager.buildUniqueTextureKey(1L, url);
+		String k2 = com.neonmusic.mc.CoverTextureManager.buildUniqueTextureKey(2L, url);
+		assertNotEquals(k1, k2, "Repeated uploads of the same URL must NEVER collide in TextureManager!");
+		assertTrue(k1.matches("[a-z0-9_]+"), "Key must be strictly valid Minecraft Identifier path: " + k1);
+		assertTrue(k2.matches("[a-z0-9_]+"), "Key must be strictly valid Minecraft Identifier path: " + k2);
+	}
 }
