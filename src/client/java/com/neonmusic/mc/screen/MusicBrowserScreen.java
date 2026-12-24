@@ -9,6 +9,7 @@ import com.neonmusic.api.model.PlaylistInfo;
 import com.neonmusic.api.model.TrackInfo;
 import com.neonmusic.audio.Mp3AudioEngine;
 import com.neonmusic.audio.MusicPlayerController;
+import com.neonmusic.config.ListeningHistoryStore;
 import com.neonmusic.config.NeonMusicConfig;
 import com.neonmusic.lyrics.SpecialTrackTheme;
 import com.neonmusic.mc.CoverTextureManager;
@@ -91,6 +92,7 @@ public class MusicBrowserScreen extends Screen {
 
 	private Tab activeTab = Tab.MY_WAVE;
 	private LikedSort likedSort = LikedSort.NEWEST;
+	private boolean recentShowTopHits = false;
 	private PlaylistInfo openedPlaylist = null;
 	private boolean loadingPlaylist = false;
 	private List<TrackInfo> searchResults = List.of();
@@ -286,7 +288,7 @@ public class MusicBrowserScreen extends Screen {
 			case CHART -> "Чарт";
 			case SEARCH -> "Поиск";
 			case QUEUE -> "Очередь (" + controller.getQueueSnapshot().size() + ")";
-			case RECENT -> "Недавно слушали";
+			case RECENT -> recentShowTopHits ? "Мои Топ-хиты" : "Недавно слушали";
 			case LYRICS -> "Текст песни";
 		};
 		g.text(this.font, UiRenderHelper.fitUiText(this.font, heading, contentW - 140, UiRenderHelper.YM_TEXT),
@@ -303,11 +305,32 @@ public class MusicBrowserScreen extends Screen {
 			boolean shfH = mx >= shfX && mx <= shfX + 68 && my >= contentY + 10 && my <= contentY + 27;
 			UiRenderHelper.drawModernButton(g, this.font, shfX, contentY + 10, 68, 17, 8,
 				"Перемешать", 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_YELLOW, shfH);
-		} else if (activeTab == Tab.RECENT && !controller.getRecentTracks().isEmpty()) {
-			int clrX = contentX + contentW - 68;
-			boolean clrH = mx >= clrX && mx <= clrX + 56 && my >= contentY + 10 && my <= contentY + 27;
-			UiRenderHelper.drawModernButton(g, this.font, clrX, contentY + 10, 56, 17, 8,
-				"Очистить", 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_TEXT_MUTED, clrH);
+		} else if (activeTab == Tab.RECENT) {
+			int rightBtnX = contentX + contentW - 12;
+			if (recentShowTopHits) {
+				if (!controller.getTopTracks(24).isEmpty()) {
+					int playW = 68;
+					rightBtnX = contentX + contentW - 12 - playW;
+					boolean playH = mx >= rightBtnX && mx <= rightBtnX + playW && my >= contentY + 10 && my <= contentY + 27;
+					UiRenderHelper.drawModernButton(g, this.font, rightBtnX, contentY + 10, playW, 17, 8,
+						"Играть топ", UiRenderHelper.YM_YELLOW, UiRenderHelper.YM_YELLOW_HOVER, 0xFF111114, playH);
+					rightBtnX -= 6;
+				}
+			} else if (!controller.getRecentTracks().isEmpty()) {
+				int clrW = 56;
+				rightBtnX = contentX + contentW - 12 - clrW;
+				boolean clrH = mx >= rightBtnX && mx <= rightBtnX + clrW && my >= contentY + 10 && my <= contentY + 27;
+				UiRenderHelper.drawModernButton(g, this.font, rightBtnX, contentY + 10, clrW, 17, 8,
+					"Очистить", 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_TEXT_MUTED, clrH);
+				rightBtnX -= 6;
+			}
+			int modeW = 66;
+			int modeX = rightBtnX - modeW;
+			boolean modeH = mx >= modeX && mx <= modeX + modeW && my >= contentY + 10 && my <= contentY + 27;
+			UiRenderHelper.drawModernButton(g, this.font, modeX, contentY + 10, modeW, 17, 8,
+				recentShowTopHits ? "Недавние" : "Топ-хиты",
+				recentShowTopHits ? 0xFF1A1A21 : 0xFF23232D,
+				0xFF2E2E3B, UiRenderHelper.YM_YELLOW, modeH);
 		} else if (activeTab == Tab.LIKED) {
 			int shfX = contentX + contentW - 180;
 			boolean shfH = mx >= shfX && mx <= shfX + 74 && my >= contentY + 10 && my <= contentY + 27;
@@ -407,6 +430,9 @@ public class MusicBrowserScreen extends Screen {
 			RetinaUiAssets.drawSmoothRoundedBorder(g, sBoxX, sBoxY, sBoxW, 22, 11, 0x1CFFFFFF);
 			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.SEARCH, sBoxX + 7, sBoxY + 6, 10, UiRenderHelper.YM_TEXT_MUTED);
 			listTop = contentY + 62;
+		} else if (activeTab == Tab.RECENT) {
+			renderListeningStatsBanner(g, contentX + 14, contentY + 34, contentW - 28);
+			listTop = contentY + 66;
 		}
 
 		int listBottom = barY - 6;
@@ -571,6 +597,31 @@ public class MusicBrowserScreen extends Screen {
 		g.disableScissor();
 	}
 
+	private void renderListeningStatsBanner(GuiGraphicsExtractor g, int bx, int by, int bw) {
+		RetinaUiAssets.drawSmoothRoundedRect(g, bx, by, bw, 24, 9, 0xFF15151C);
+		RetinaUiAssets.drawSmoothRoundedBorder(g, bx, by, bw, 24, 9, 0x22FFDB4D);
+		long plays = controller.getTotalPlays();
+		String durStr = ListeningHistoryStore.formatListeningDuration(controller.getTotalListeningSeconds());
+		ListeningHistoryStore.TopArtist topArtist = controller.getTopArtist();
+		String summary = plays <= 0L
+			? "Ваша статистика прослушиваний появится после первого трека"
+			: ("Прослушано: " + plays + "  •  Время: " + durStr
+				+ (topArtist != null ? ("  •  Топ: " + topArtist.name()) : ""));
+		RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.CHART, bx + 8, by + 7, 10, UiRenderHelper.YM_YELLOW);
+		g.text(this.font, UiRenderHelper.fitUiText(this.font, summary, bw - 30, UiRenderHelper.YM_TEXT),
+			bx + 23, by + 8, UiRenderHelper.YM_TEXT, false);
+	}
+
+	private int getTrackListTop() {
+		return switch (activeTab) {
+			case MY_WAVE -> contentY + 150;
+			case SEARCH -> contentY + 86;
+			case LIKED -> contentY + 62;
+			case RECENT -> contentY + 66;
+			default -> contentY + 36;
+		};
+	}
+
 	private List<String> getSearchChips() {
 		List<String> recent = controller.config().recentSearches;
 		return (recent != null && !recent.isEmpty()) ? recent : DEFAULT_SEARCH_CHIPS;
@@ -714,7 +765,9 @@ public class MusicBrowserScreen extends Screen {
 					? "По запросу «" + lastSearchQuery + "» ничего не найдено"
 					: "Введите название трека или нажмите быстрый чип выше";
 				case QUEUE -> "Очередь пока пуста • ПКМ по любому треку — «Играть следующим»";
-				case RECENT -> "История пуста — включите любой трек, и он сохранится здесь";
+				case RECENT -> recentShowTopHits
+					? "Топ-хиты появятся, когда вы послушаете несколько треков"
+					: "История пуста — включите любой трек, и он сохранится здесь";
 				default -> controller.isLibraryLoading() ? "Загружаем медиатеку..." : "Нет треков";
 			};
 			g.text(this.font, UiRenderHelper.fitUiText(this.font, emptyMsg, contentW - 32, UiRenderHelper.YM_TEXT_MUTED),
@@ -775,9 +828,23 @@ public class MusicBrowserScreen extends Screen {
 			}
 
 			int rightReserve = durW + 38;
+			int badgeAnchorX = heartX - 6;
+			if (activeTab == Tab.RECENT && recentShowTopHits) {
+				int plays = controller.getTrackPlayCount(t);
+				if (plays > 0) {
+					String cntStr = plays + "×";
+					MutableComponent cntC = UiRenderHelper.uiText(cntStr, UiRenderHelper.YM_YELLOW);
+					int pillW = this.font.width(cntC) + 10;
+					int pillX = badgeAnchorX - pillW;
+					RetinaUiAssets.drawSmoothRoundedRect(g, pillX, ry + 9, pillW, 14, 7, 0x28FFDB4D);
+					g.text(this.font, cntC, pillX + 5, ry + 12, UiRenderHelper.YM_YELLOW, false);
+					badgeAnchorX = pillX - 4;
+					rightReserve += pillW + 8;
+				}
+			}
 			boolean isSpecial = SpecialTrackTheme.detect(t) != SpecialTrackTheme.NONE;
 			if (t.hasSyncedLyrics() || isSpecial) {
-				RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.CUBE_3D, heartX - 18, ry + 11, 10,
+				RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.CUBE_3D, badgeAnchorX - 12, ry + 11, 10,
 					isSpecial ? 0xFFFF5E78 : 0x99FFDB4D);
 				rightReserve += 22;
 			}
@@ -907,7 +974,8 @@ public class MusicBrowserScreen extends Screen {
 			{"ПКМ по треку", "Добавить трек «Играть следующим»"},
 			{"Чат [T] + HUD", "Кнопки, перемотка + колёсико громкости"},
 			{"/nm play <текст>", "Найти и сразу включить трек из чата"},
-			{"/nm now / mute", "Карточка трека в чат / Быстрый Mute"},
+			{"/nm now / mute / stats", "Карточка трека / Mute / Статистика и Топ-хиты"},
+			{"/nm speed / eq", "Slowed & Nightcore (0.82x-1.25x) / Эквалайзер"},
 			{"/nm radio / dislike", "Волна по треку / обучить Волну (дизлайк)"},
 			{"/nm theme <шаблон>", "Своя 3D-тема (cyber/winter/sakura...)"},
 			{"/nm listen <ник>", "Слушать трек другого игрока синхронно!"},
@@ -955,7 +1023,7 @@ public class MusicBrowserScreen extends Screen {
 
 		// Right-click on any track row -> Play Next in queue!
 		if (event.isRightMouse()) {
-			int listTop = activeTab == Tab.MY_WAVE ? contentY + 150 : (activeTab == Tab.SEARCH ? contentY + 86 : (activeTab == Tab.LIKED ? contentY + 62 : contentY + 36));
+			int listTop = getTrackListTop();
 			int listBottom = barY - 6;
 			if (activeTab != Tab.LYRICS && !(activeTab == Tab.PLAYLISTS && openedPlaylist == null)
 				&& mx >= contentX + 12 && mx <= contentX + contentW - 14 && my >= listTop && my <= listBottom) {
@@ -1015,11 +1083,35 @@ public class MusicBrowserScreen extends Screen {
 				controller.shuffleUpcomingQueue();
 				return true;
 			}
-		} else if (activeTab == Tab.RECENT && !controller.getRecentTracks().isEmpty()) {
-			int clrX = contentX + contentW - 68;
-			if (mx >= clrX && mx <= clrX + 56 && my >= contentY + 10 && my <= contentY + 27) {
-				controller.clearRecentHistory();
-				hudRenderer.showToast("История очищена", 1800L);
+		} else if (activeTab == Tab.RECENT) {
+			int rightBtnX = contentX + contentW - 12;
+			if (recentShowTopHits) {
+				List<TrackInfo> tops = controller.getTopTracks(24);
+				if (!tops.isEmpty()) {
+					int playW = 68;
+					rightBtnX = contentX + contentW - 12 - playW;
+					if (mx >= rightBtnX && mx <= rightBtnX + playW && my >= contentY + 10 && my <= contentY + 27) {
+						controller.playTrackList(tops, 0, "Мои Топ-хиты");
+						hudRenderer.showToast("Включены ваши Топ-хиты (" + tops.size() + " треков)", 2200L);
+						return true;
+					}
+					rightBtnX -= 6;
+				}
+			} else if (!controller.getRecentTracks().isEmpty()) {
+				int clrW = 56;
+				rightBtnX = contentX + contentW - 12 - clrW;
+				if (mx >= rightBtnX && mx <= rightBtnX + clrW && my >= contentY + 10 && my <= contentY + 27) {
+					controller.clearRecentHistory();
+					hudRenderer.showToast("Список недавних очищен", 1800L);
+					return true;
+				}
+				rightBtnX -= 6;
+			}
+			int modeW = 66;
+			int modeX = rightBtnX - modeW;
+			if (mx >= modeX && mx <= modeX + modeW && my >= contentY + 10 && my <= contentY + 27) {
+				recentShowTopHits = !recentShowTopHits;
+				scrollOffset = targetScrollOffset = 0.0;
 				return true;
 			}
 		} else if (activeTab == Tab.LIKED) {
@@ -1243,7 +1335,7 @@ public class MusicBrowserScreen extends Screen {
 		}
 
 		// 9. List items
-		int listTop = activeTab == Tab.MY_WAVE ? contentY + 150 : (activeTab == Tab.SEARCH ? contentY + 86 : (activeTab == Tab.LIKED ? contentY + 62 : contentY + 36));
+		int listTop = getTrackListTop();
 		int listBottom = barY - 6;
 		if (activeTab != Tab.LYRICS && mx >= contentX + 12 && mx <= contentX + contentW - 14 && my >= listTop && my <= listBottom) {
 			if (activeTab == Tab.PLAYLISTS && openedPlaylist == null) {
@@ -1292,7 +1384,7 @@ public class MusicBrowserScreen extends Screen {
 							case PLAYLISTS -> openedPlaylist != null ? openedPlaylist.title() : "Плейлист";
 							case CHART -> "Чарт";
 							case SEARCH -> "Поиск";
-							case RECENT -> "Недавние";
+							case RECENT -> recentShowTopHits ? "Мои Топ-хиты" : "Недавние";
 							default -> "";
 						};
 						controller.playTrackList(tracks, idx, ctx);
@@ -1404,7 +1496,7 @@ public class MusicBrowserScreen extends Screen {
 			case PLAYLISTS -> openedPlaylist != null ? openedPlaylist.tracks() : List.of();
 			case CHART -> controller.getChartTracks();
 			case SEARCH -> searchResults;
-			case RECENT -> controller.getRecentTracks();
+			case RECENT -> recentShowTopHits ? controller.getTopTracks(24) : controller.getRecentTracks();
 			case LYRICS -> List.of();
 		};
 	}

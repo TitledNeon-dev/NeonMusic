@@ -67,6 +67,9 @@ public class MusicPlayerController {
 	private volatile long sleepTimerEndsAtMs = 0L;
 	private volatile boolean muted = false;
 	private volatile float preMuteVolume = 0.65f;
+	private long lastStatsTickMs = 0L;
+	private long listeningAccumMs = 0L;
+	private int unsavedListeningSec = 0;
 
 	// Cached library
 	private final List<TrackInfo> likedTracks = new CopyOnWriteArrayList<>();
@@ -144,7 +147,39 @@ public class MusicPlayerController {
 	public List<PlaylistInfo> getPlaylists() { return List.copyOf(playlists); }
 	public List<TrackInfo> getChartTracks() { return List.copyOf(chartTracks); }
 	public List<TrackInfo> getRecentTracks() { return history.getRecentTracks(); }
+	public List<TrackInfo> getTopTracks(int limit) { return history.getTopTracks(limit); }
+	public int getTrackPlayCount(TrackInfo track) { return track != null ? history.getPlayCount(track.id()) : 0; }
+	public ListeningHistoryStore.TopArtist getTopArtist() { return history.getTopArtist(); }
+	public long getTotalPlays() { return history.getTotalPlays(); }
+	public long getTotalListeningSeconds() { return history.getTotalListeningSeconds(); }
 	public void clearRecentHistory() { history.clear(); }
+	public void clearAllListeningStats() { history.clearAllStats(); }
+
+	public void tickListeningStats() {
+		if (!audio.isPlaying() || currentTrack == null) {
+			lastStatsTickMs = 0L;
+			return;
+		}
+		long now = System.currentTimeMillis();
+		if (lastStatsTickMs <= 0L) {
+			lastStatsTickMs = now;
+			return;
+		}
+		long dt = now - lastStatsTickMs;
+		lastStatsTickMs = now;
+		if (dt <= 0L || dt > 5000L) return;
+		listeningAccumMs += dt;
+		if (listeningAccumMs >= 1000L) {
+			long sec = listeningAccumMs / 1000L;
+			listeningAccumMs %= 1000L;
+			history.addListeningSeconds(sec);
+			unsavedListeningSec += (int) sec;
+			if (unsavedListeningSec >= 60) {
+				unsavedListeningSec = 0;
+				history.flushAsync();
+			}
+		}
+	}
 
 	public synchronized List<TrackInfo> getQueueSnapshot() {
 		return List.copyOf(queue);

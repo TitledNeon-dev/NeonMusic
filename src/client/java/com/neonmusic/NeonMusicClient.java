@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.neonmusic.api.YandexAuthService;
 import com.neonmusic.audio.MusicPlayerController;
+import com.neonmusic.config.ListeningHistoryStore;
 import com.neonmusic.config.NeonMusicConfig;
 import com.neonmusic.lyrics.CustomTrackThemeStore;
 import com.neonmusic.lyrics.SpecialTrackTheme;
@@ -261,6 +262,7 @@ public class NeonMusicClient implements ClientModInitializer {
 				sendNowPlayingCardToChat();
 				return 1;
 			}))
+			.then(buildStatsCommandNode())
 			.then(ClientCommands.literal("lyrics").executes(ctx -> {
 				config.lyrics3dEnabled = !config.lyrics3dEnabled;
 				config.save();
@@ -368,6 +370,29 @@ public class NeonMusicClient implements ClientModInitializer {
 					return 1;
 				}))
 			);
+	}
+
+	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildStatsCommandNode() {
+		return ClientCommands.literal("stats")
+			.executes(ctx -> {
+				sendListeningStatsToChat();
+				return 1;
+			})
+			.then(ClientCommands.literal("play").executes(ctx -> {
+				var tops = controller.getTopTracks(24);
+				if (tops.isEmpty()) {
+					hudRenderer.showToast("Топ-хиты пока пусты — послушайте несколько треков!", 2400L);
+				} else {
+					controller.playTrackList(tops, 0, "Мои Топ-хиты");
+					hudRenderer.showToast("Включены ваши Топ-хиты (" + tops.size() + ")", 2200L);
+				}
+				return 1;
+			}))
+			.then(ClientCommands.literal("reset").executes(ctx -> {
+				controller.clearAllListeningStats();
+				hudRenderer.showToast("Статистика прослушиваний сброшена", 2200L);
+				return 1;
+			}));
 	}
 
 	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildSpeedCommandNode() {
@@ -582,6 +607,7 @@ public class NeonMusicClient implements ClientModInitializer {
 			// Auto-reconnect gracefully if Minecraft launched offline or Wi-Fi briefly dropped
 			controller.tickAutoReconnect();
 			controller.tickSleepTimer();
+			controller.tickListeningStats();
 
 			// Update smoothed movement, client-only track atmosphere visuals & multiplayer overhead presence
 			lyricsManager.tickMotionAndAtmosphere(mc);
@@ -637,6 +663,50 @@ public class NeonMusicClient implements ClientModInitializer {
 
 		McCompat.sendClientChat(header.append(desc).append(webLink).append(inGameBtn).append(hudBtn));
 		hudRenderer.showToast("Войдите в Яндекс Музыку — ссылка в чате или нажмите [M]", 6500L);
+	}
+
+	private void sendListeningStatsToChat() {
+		long plays = controller.getTotalPlays();
+		String dur = ListeningHistoryStore.formatListeningDuration(controller.getTotalListeningSeconds());
+		var topArtist = controller.getTopArtist();
+		var topTracks = controller.getTopTracks(5);
+
+		MutableComponent msg = Component.literal("♪ Ваша статистика NeonMusic\n")
+			.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF).withBold(true))
+			.append(Component.literal("Прослушано треков: " + plays + "  •  Время с музыкой: " + dur + "\n")
+				.setStyle(Style.EMPTY.withColor(0xE6E6F2).withBold(false)));
+
+		if (topArtist != null) {
+			msg.append(Component.literal("Любимый артист #1: ")
+					.setStyle(Style.EMPTY.withColor(0xA6A6B8)))
+				.append(Component.literal(topArtist.name() + " (" + topArtist.plays() + "×)\n")
+					.setStyle(Style.EMPTY.withColor(0x39D98A).withBold(true)));
+		}
+
+		if (topTracks.isEmpty()) {
+			msg.append(Component.literal("Послушайте пару треков, и здесь соберётся ваш персональный Топ!\n")
+				.setStyle(Style.EMPTY.withColor(0x8C8C96)));
+		} else {
+			msg.append(Component.literal("Ваши Топ-хиты:\n")
+				.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF)));
+			for (int i = 0; i < topTracks.size(); i++) {
+				var t = topTracks.get(i);
+				int cnt = controller.getTrackPlayCount(t);
+				msg.append(Component.literal(" " + (i + 1) + ". " + t.title())
+						.setStyle(Style.EMPTY.withColor(0xF5F5F7).withBold(i == 0)))
+					.append(Component.literal(" — " + t.artistsDisplay() + " (" + cnt + "×)\n")
+						.setStyle(Style.EMPTY.withColor(0xB4B4C4).withBold(false)));
+			}
+			msg.append(Component.literal("[Включить мои Топ-хиты]")
+				.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF).withBold(true).withUnderlined(true)
+					.withClickEvent(new ClickEvent.RunCommand("/nm stats play"))
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal("Запустить плейлист из ваших самых прослушиваемых треков")))))
+				.append(Component.literal("  [Открыть хаб]")
+					.setStyle(Style.EMPTY.withColor(0x5EE7FF)
+						.withClickEvent(new ClickEvent.RunCommand("/nm"))
+						.withHoverEvent(new HoverEvent.ShowText(Component.literal("Открыть вкладку «Недавние / Топ-хиты»")))));
+		}
+		McCompat.sendClientChat(msg);
 	}
 
 	private void sendNowPlayingCardToChat() {

@@ -533,4 +533,48 @@ class NeonMusicCoreTests {
 		assertEquals(NeonMusicConfig.SpeedMode.NIGHTCORE, NeonMusicConfig.SpeedMode.byKey("nightcore"));
 		assertEquals(NeonMusicConfig.SpeedMode.SLOWED, NeonMusicConfig.SpeedMode.byKey("slowed"));
 	}
+
+	@Test
+	void tracksListeningAnalyticsTopHitsAndMigratesLegacyHistory(@TempDir Path tempDir) throws Exception {
+		// 1. Legacy v1 array JSON must load cleanly and seed analytics
+		String legacyJson = """
+			[
+			  {"id":"53404","albumId":"1","title":"Smells Like Teen Spirit","artists":["Nirvana"],"albumTitle":"Nevermind","durationMs":301000,"coverUri":"","available":true,"hasLyrics":true,"hasSyncedLyrics":true}
+			]
+			""";
+		Files.writeString(tempDir.resolve("neonmusic_history.json"), legacyJson, StandardCharsets.UTF_8);
+
+		ListeningHistoryStore store = new ListeningHistoryStore(tempDir);
+		assertEquals(1, store.getRecentTracks().size());
+		assertEquals(1, store.getPlayCount("53404"));
+		assertEquals(1L, store.getTotalPlays());
+
+		// 2. Repeated plays build Top Hits & Top Artist ranking accurately
+		TrackInfo rust = new TrackInfo("115640238:99", "99", "Клановая жизнь", List.of("forestdump"), "", 168220L, "", true, true, true);
+		TrackInfo snow = new TrackInfo("1195759", "2", "Let It Snow!", List.of("Frank Sinatra"), "", 154850L, "", true, true, true);
+		store.recordPlayed(rust);
+		store.recordPlayed(snow);
+		store.recordPlayed(rust);
+		store.recordPlayed(rust);
+		store.addListeningSeconds(3785L);
+		store.saveNow();
+
+		ListeningHistoryStore reloaded = new ListeningHistoryStore(tempDir);
+		assertEquals(5L, reloaded.getTotalPlays());
+		assertEquals(3785L, reloaded.getTotalListeningSeconds());
+		assertEquals("1 ч 3 мин", ListeningHistoryStore.formatListeningDuration(reloaded.getTotalListeningSeconds()));
+		assertEquals(3, reloaded.getPlayCount("115640238"));
+		assertNotNull(reloaded.getTopArtist());
+		assertEquals("forestdump", reloaded.getTopArtist().name());
+		assertEquals(3, reloaded.getTopArtist().plays());
+
+		List<TrackInfo> top = reloaded.getTopTracks(3);
+		assertEquals(3, top.size());
+		assertEquals("115640238:99", top.get(0).id());
+
+		reloaded.clearAllStats();
+		assertEquals(0L, reloaded.getTotalPlays());
+		assertEquals(0L, reloaded.getTotalListeningSeconds());
+		assertTrue(reloaded.getTopTracks(5).isEmpty());
+	}
 }

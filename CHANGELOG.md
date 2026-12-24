@@ -2,6 +2,12 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.3] — Personal Listening Stats, Top-Hits Analytics & `/nm stats`
+- **Personal Listening Analytics (`ListeningHistoryStore` v2)**: tracks lifetime play counts per track and per artist, total listening time (accumulated live every second while music plays), and personal **#1 Favorite Artist** in `config/neonmusic_history.json` with 100% backward-compatible migration of legacy history files.
+- **In-Hub «Топ-хиты» & Stats Banner (`MusicBrowserScreen`)**: switch the «Недавние» tab seamlessly between **Недавние** and **Топ-хиты** (sorted by play count with golden `7×` play badges), see your live Stats Summary Banner, and launch all your top tracks in 1 click with **«Играть топ»**!
+- **Chat Analytics Card (`/nm stats`, `/nm stats play`, `/nm stats reset`)**: prints your listening summary, #1 artist, and top 5 tracks with a clickable `[Включить мои Топ-хиты]` button.
+- Expanded automated test suite to **25 JUnit tests**.
+
 ## [v1.3.2] — Slowed / Nightcore Tape-Speed DSP & Beat-Reactive Screen Vignette
 - **Real-Time Speed & Pitch DSP (`Mp3AudioEngine.resamplePcm16`)**: switch any Yandex Music track instantaneously between **Обычная (1.0x)**, **Slowed (0.82x)**, **Chill (0.90x)**, **Sped Up (1.15x)**, and **Nightcore (1.25x)** via `H` → `Аудио` or `/nm speed [normal|slowed|chill|spedup|nightcore]`.
 - **Rate-Locked LRC & 3D Lyrics Sync**: hardware audio clock re-anchors smoothly whenever speed changes mid-track so 3D world lyrics and karaoke stay locked to vocals even in Slowed or Nightcore mode!
