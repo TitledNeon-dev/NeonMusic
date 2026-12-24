@@ -577,4 +577,56 @@ class NeonMusicCoreTests {
 		assertEquals(0L, reloaded.getTotalListeningSeconds());
 		assertTrue(reloaded.getTopTracks(5).isEmpty());
 	}
+
+	@Test
+	void computesStableAutoGainNormalizationWithinSafeBounds() {
+		// Quiet track RMS (0.04) should ramp gain up without exceeding 1.65x ceiling
+		float gQuiet = 1.0f;
+		for (int i = 0; i < 80; i++) {
+			gQuiet = Mp3AudioEngine.computeNextAgcGain(gQuiet, 0.04f);
+		}
+		assertTrue(gQuiet > 1.35f && gQuiet <= 1.65f, "Quiet RMS must lift gain safely, got " + gQuiet);
+
+		// Loud mastered track RMS (0.55) should attenuate quickly without dropping below 0.55x floor
+		float gLoud = 1.0f;
+		for (int i = 0; i < 30; i++) {
+			gLoud = Mp3AudioEngine.computeNextAgcGain(gLoud, 0.55f);
+		}
+		assertTrue(gLoud >= 0.55f && gLoud < 0.72f, "Loud RMS must attenuate safely, got " + gLoud);
+
+		// Silence must relax gently back toward 1.0 instead of pumping noise floor
+		float gSilent = Mp3AudioEngine.computeNextAgcGain(1.50f, 0.002f);
+		assertTrue(gSilent < 1.50f && gSilent > 1.0f, "Silence must relax smoothly toward unity gain");
+	}
+
+	@Test
+	void validatesAndClearsAbChorusLoopMarkers() {
+		Mp3AudioEngine engine = new Mp3AudioEngine();
+		assertFalse(engine.isLoopActive());
+
+		// Setting B without A fails cleanly
+		assertFalse(engine.setLoopEndMs(25_000L));
+
+		engine.setLoopStartMs(42_000L);
+		assertEquals(42_000L, engine.getLoopStartMs());
+		assertFalse(engine.isLoopActive());
+
+		// Too-short segment (< 1000ms) is rejected
+		assertFalse(engine.setLoopEndMs(42_500L));
+		assertFalse(engine.isLoopActive());
+
+		// Valid chorus range activates loop cleanly
+		assertTrue(engine.setLoopEndMs(68_000L));
+		assertTrue(engine.isLoopActive());
+		assertEquals(68_000L, engine.getLoopEndMs());
+
+		// Moving A past B invalidates old B cleanly
+		engine.setLoopStartMs(70_000L);
+		assertFalse(engine.isLoopActive());
+		assertEquals(-1L, engine.getLoopEndMs());
+
+		engine.clearLoop();
+		assertEquals(-1L, engine.getLoopStartMs());
+		assertEquals(-1L, engine.getLoopEndMs());
+	}
 }

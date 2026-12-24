@@ -173,6 +173,7 @@ public class NeonMusicConfig {
 	public float bassBoost = 0.0f;
 	public EqPreset eqPreset = EqPreset.FLAT;
 	public SpeedMode speedMode = SpeedMode.NORMAL;
+	public boolean audioAutoNormalize = false;
 	public boolean duckMinecraftMusic = true;
 	public boolean notifyOnTrackChange = false;
 	public boolean pauseOnGamePause = false;
@@ -230,6 +231,7 @@ public class NeonMusicConfig {
 	public boolean overheadShareMyMusic = true;
 	public boolean overheadShowSelf = true;
 	public boolean overheadShowLyrics = true;
+	public boolean overheadJoinToasts = true;
 	public float overheadScale = 1.0f;
 	public float overheadHeightOffset = 0.74f;
 	public float overheadMaxDistance = 26.0f;
@@ -284,6 +286,7 @@ public class NeonMusicConfig {
 						cfg.overheadShareMyMusic = true;
 						cfg.overheadShowSelf = true;
 						cfg.overheadShowLyrics = true;
+						cfg.overheadJoinToasts = true;
 						cfg.overheadScale = 1.0f;
 						cfg.overheadHeightOffset = 0.74f;
 						cfg.overheadMaxDistance = 26.0f;
@@ -462,6 +465,7 @@ public class NeonMusicConfig {
 		overheadShareMyMusic = true;
 		overheadShowSelf = true;
 		overheadShowLyrics = true;
+		overheadJoinToasts = true;
 		overheadScale = 1.0f;
 		overheadHeightOffset = 0.74f;
 		overheadMaxDistance = 26.0f;
@@ -475,6 +479,7 @@ public class NeonMusicConfig {
 		bassBoost = 0.0f;
 		eqPreset = EqPreset.FLAT;
 		speedMode = SpeedMode.NORMAL;
+		audioAutoNormalize = false;
 		duckMinecraftMusic = true;
 		notifyOnTrackChange = false;
 		pauseOnGamePause = false;
@@ -543,10 +548,12 @@ public class NeonMusicConfig {
 			this.bassBoost = in.bassBoost;
 			this.eqPreset = in.eqPreset;
 			if (in.speedMode != null) this.speedMode = in.speedMode;
+			this.audioAutoNormalize = in.audioAutoNormalize;
 			this.world3dSpectrumRing = in.world3dSpectrumRing;
 			this.overheadEnabled = in.overheadEnabled;
 			this.overheadShowSelf = in.overheadShowSelf;
 			this.overheadShowLyrics = in.overheadShowLyrics;
+			this.overheadJoinToasts = in.overheadJoinToasts;
 			this.overheadScale = in.overheadScale;
 			this.overheadHeightOffset = in.overheadHeightOffset;
 			this.overheadMaxDistance = in.overheadMaxDistance;

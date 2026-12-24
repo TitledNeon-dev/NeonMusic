@@ -304,6 +304,21 @@ public class NeonMusicClient implements ClientModInitializer {
 				return 1;
 			}))
 			.then(buildSpeedCommandNode())
+			.then(ClientCommands.literal("normalize").executes(ctx -> {
+				boolean next = !config.audioAutoNormalize;
+				controller.setAutoNormalize(next);
+				config.save();
+				hudRenderer.showToast("Авто-выравнивание громкости (AGC): " + (next ? "ВКЛ" : "ВЫКЛ"), 2200L);
+				return 1;
+			}))
+			.then(ClientCommands.literal("agc").executes(ctx -> {
+				boolean next = !config.audioAutoNormalize;
+				controller.setAutoNormalize(next);
+				config.save();
+				hudRenderer.showToast("Авто-выравнивание громкости (AGC): " + (next ? "ВКЛ" : "ВЫКЛ"), 2200L);
+				return 1;
+			}))
+			.then(buildAbLoopCommandNode())
 			.then(ClientCommands.literal("ring").executes(ctx -> {
 				config.world3dSpectrumRing = !config.world3dSpectrumRing;
 				config.save();
@@ -391,6 +406,59 @@ public class NeonMusicClient implements ClientModInitializer {
 			.then(ClientCommands.literal("reset").executes(ctx -> {
 				controller.clearAllListeningStats();
 				hudRenderer.showToast("Статистика прослушиваний сброшена", 2200L);
+				return 1;
+			}));
+	}
+
+	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildAbLoopCommandNode() {
+		return ClientCommands.literal("loop")
+			.executes(ctx -> {
+				if (controller.audio().isLoopActive()) {
+					controller.clearAbLoop();
+					hudRenderer.showToast("Петля A–B отключена", 1800L);
+				} else if (controller.audio().getLoopStartMs() < 0L) {
+					if (controller.markAbLoopStart()) {
+						hudRenderer.showToast("Точка A: " + UiRenderHelper.formatTime(controller.audio().getLoopStartMs()) + " — введите /nm loop для точки B", 2600L);
+					} else {
+						hudRenderer.showToast("Сначала включите трек", 1800L);
+					}
+				} else {
+					if (controller.markAbLoopEnd()) {
+						hudRenderer.showToast("Петля A–B активна: "
+							+ UiRenderHelper.formatTime(controller.audio().getLoopStartMs()) + " – "
+							+ UiRenderHelper.formatTime(controller.audio().getLoopEndMs()), 2600L);
+					} else {
+						hudRenderer.showToast("Подождите хотя бы 1 секунду после точки A", 2200L);
+					}
+				}
+				return 1;
+			})
+			.then(ClientCommands.literal("a").executes(ctx -> {
+				if (controller.markAbLoopStart()) {
+					hudRenderer.showToast("Точка A установлена: " + UiRenderHelper.formatTime(controller.audio().getLoopStartMs()), 2200L);
+				} else {
+					hudRenderer.showToast("Сначала включите трек", 1800L);
+				}
+				return 1;
+			}))
+			.then(ClientCommands.literal("b").executes(ctx -> {
+				if (controller.markAbLoopEnd()) {
+					hudRenderer.showToast("Петля A–B активна: "
+						+ UiRenderHelper.formatTime(controller.audio().getLoopStartMs()) + " – "
+						+ UiRenderHelper.formatTime(controller.audio().getLoopEndMs()), 2600L);
+				} else {
+					hudRenderer.showToast("Сначала поставьте точку A (/nm loop a) минимум за 1 сек до B", 2400L);
+				}
+				return 1;
+			}))
+			.then(ClientCommands.literal("clear").executes(ctx -> {
+				controller.clearAbLoop();
+				hudRenderer.showToast("Петля A–B отключена", 1800L);
+				return 1;
+			}))
+			.then(ClientCommands.literal("off").executes(ctx -> {
+				controller.clearAbLoop();
+				hudRenderer.showToast("Петля A–B отключена", 1800L);
 				return 1;
 			}));
 	}
@@ -499,6 +567,13 @@ public class NeonMusicClient implements ClientModInitializer {
 
 	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildListenCommandNode(String literal) {
 		return ClientCommands.literal(literal)
+			.executes(ctx -> {
+				Minecraft mc = Minecraft.getInstance();
+				var selfId = (mc != null && mc.player != null) ? mc.player.getUUID() : null;
+				var selfName = (mc != null && mc.player != null) ? mc.player.getName().getString() : "";
+				presenceManager.listenAlongWithFirstNearbyPlayer(selfId, selfName);
+				return 1;
+			})
 			.then(ClientCommands.argument("player", StringArgumentType.word())
 				.suggests((ctx, builder) -> {
 					Minecraft mc = Minecraft.getInstance();

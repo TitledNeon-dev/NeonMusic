@@ -2,6 +2,14 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.4] — Real-Time RMS Auto-Gain (AGC), A–B Chorus Loop & 1-Click Friend Sync
+- **Real-Time RMS Auto-Volume Normalizer (`Mp3AudioEngine.computeNextAgcGain`)**: smooth automatic loudness leveling (`0.55x–1.65x`, fast attack / gentle release, silence noise-floor protection + `tanh` headroom limiter) so quiet acoustic songs and loud phonk tracks stay at a comfortable consistent volume (`H` → `Аудио` or `/nm normalize` / `/nm agc`).
+- **A–B Chorus / Segment Loop**: loop any favorite chorus or guitar solo seamlessly with `/nm loop` (smart 1-command A → B → Off cycle), `/nm loop a|b|clear`, or the new **Петля припева (A–B)** buttons in `H` → `Аудио`. Displays luminous cyan A–B markers directly on the Hub seekbar and an `A–B • ` badge in the HUD! Automatically clears on track change.
+- **1-Click Friend Sync & Nearby Music Toasts**:
+  - Added toggleable **Тост о музыке друзей** (`overheadJoinToasts`) showing a non-intrusive toast when a nearby player first appears with active NeonMusic playback.
+  - Added **1-click `Слушать друга` button** in `H` → `Игроки` and parameter-free **`/nm listen`** to tune directly into the closest active friend without typing their username!
+- Expanded automated test suite to **27 JUnit tests** and updated `README.md`.
+
 ## [v1.3.3] — Personal Listening Stats, Top-Hits Analytics & `/nm stats`
 - **Personal Listening Analytics (`ListeningHistoryStore` v2)**: tracks lifetime play counts per track and per artist, total listening time (accumulated live every second while music plays), and personal **#1 Favorite Artist** in `config/neonmusic_history.json` with 100% backward-compatible migration of legacy history files.
 - **In-Hub «Топ-хиты» & Stats Banner (`MusicBrowserScreen`)**: switch the «Недавние» tab seamlessly between **Недавние** and **Топ-хиты** (sorted by play count with golden `7×` play badges), see your live Stats Summary Banner, and launch all your top tracks in 1 click with **«Играть топ»**!

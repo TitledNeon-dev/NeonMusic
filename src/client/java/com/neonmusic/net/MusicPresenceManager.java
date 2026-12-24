@@ -65,9 +65,11 @@ public class MusicPresenceManager {
 	private final Map<String, RemotePlayerMusic> byUuid = new ConcurrentHashMap<>();
 	private final Map<String, RemotePlayerMusic> byLowerName = new ConcurrentHashMap<>();
 	private final Set<String> watchedPlayerNames = ConcurrentHashMap.newKeySet();
+	private final Set<String> notifiedPlayersThisSession = ConcurrentHashMap.newKeySet();
 	private final AtomicBoolean lanRunning = new AtomicBoolean(false);
 	private final AtomicBoolean forcePublishNextTick = new AtomicBoolean(false);
 
+	private volatile String localPlayerNormName = "";
 	private volatile String selfPublishTopic = "";
 	private volatile MulticastSocket lanSocket = null;
 	private volatile Thread lanThread = null;
@@ -123,12 +125,14 @@ public class MusicPresenceManager {
 	public void onJoinWorld(Minecraft mc) {
 		clearRemotePlayers();
 		watchedPlayerNames.clear();
+		notifiedPlayersThisSession.clear();
 		mqtt.clearSubscriptions();
 		this.lastPublishMs = 0L;
 		this.sentClearForDisabled = false;
 		this.forcePublishNextTick.set(true);
 
 		if (mc != null && mc.player != null) {
+			this.localPlayerNormName = sanitizePlayerKey(mc.player.getName().getString());
 			this.selfPublishTopic = playerTopic(mc.player.getName().getString());
 		}
 
@@ -146,6 +150,8 @@ public class MusicPresenceManager {
 		stopLanListener();
 		clearRemotePlayers();
 		watchedPlayerNames.clear();
+		notifiedPlayersThisSession.clear();
+		localPlayerNormName = "";
 		selfPublishTopic = "";
 	}
 
@@ -189,6 +195,7 @@ public class MusicPresenceManager {
 		String myUuid = mc.player.getUUID().toString();
 		String myName = mc.player.getName().getString();
 		String myNormName = sanitizePlayerKey(myName);
+		localPlayerNormName = myNormName;
 		selfPublishTopic = playerTopic(myName);
 
 		boolean needNetwork = cfg.overheadEnabled || cfg.overheadShareMyMusic;
@@ -352,6 +359,13 @@ public class MusicPresenceManager {
 		}
 		if (firstSeen) {
 			NeonMusicClient.LOGGER.info("NeonMusic received live music from '{}': {} - {}", payload.name(), payload.title(), payload.artist());
+			if (!normName.isBlank()
+				&& !normName.equals(localPlayerNormName)
+				&& controller.config().overheadEnabled
+				&& controller.config().overheadJoinToasts
+				&& notifiedPlayersThisSession.add(normName)) {
+				controller.notifyToast("♪ " + payload.name() + " слушает «" + payload.title() + "» — /nm listen " + payload.name());
+			}
 		}
 	}
 
@@ -415,6 +429,20 @@ public class MusicPresenceManager {
 		long targetSeekMs = p.estimatedPositionMs(System.currentTimeMillis());
 		controller.notifyToast("Подключаемся к " + p.name() + ": " + p.title());
 		controller.playTrackByIdAtPositionAsync(p.trackId(), targetSeekMs, "С " + p.name());
+	}
+
+	/**
+	 * 1-Click "Listen Along" helper: tunes directly into the first active nearby NeonMusic player!
+	 */
+	public boolean listenAlongWithFirstNearbyPlayer(UUID selfUuid, String selfName) {
+		List<RemotePlayerMusic> remotes = getActiveRemotePlayers(selfUuid, selfName);
+		if (remotes.isEmpty()) {
+			controller.notifyToast("Рядом пока нет игроков с включённой музыкой NeonMusic");
+			return false;
+		}
+		RemotePlayerMusic target = remotes.get(0);
+		listenAlongWithPlayer(target.payload().name());
+		return true;
 	}
 
 	private void handleIncomingBytes(String topic, byte[] data) {

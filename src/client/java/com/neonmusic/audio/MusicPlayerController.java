@@ -111,6 +111,7 @@ public class MusicPlayerController {
 		this.audio.setBassBoost(config.bassBoost);
 		applyEqPreset(config.eqPreset);
 		applySpeedMode(config.speedMode);
+		this.audio.setAutoNormalize(config.audioAutoNormalize);
 		this.history = new ListeningHistoryStore(config.getConfigDir());
 		this.executor = Executors.newCachedThreadPool(r -> {
 			Thread t = new Thread(r, "NeonMusic-Worker");
@@ -683,6 +684,26 @@ public class MusicPlayerController {
 		NeonMusicConfig.SpeedMode m = mode != null ? mode : NeonMusicConfig.SpeedMode.NORMAL;
 		config.speedMode = m;
 		audio.setPlaybackRate(m.rate());
+	}
+
+	public void setAutoNormalize(boolean enabled) {
+		config.audioAutoNormalize = enabled;
+		audio.setAutoNormalize(enabled);
+	}
+
+	public boolean markAbLoopStart() {
+		if (currentTrack == null || !audio.isActive()) return false;
+		audio.setLoopStartMs(audio.getPositionMs());
+		return true;
+	}
+
+	public boolean markAbLoopEnd() {
+		if (currentTrack == null || !audio.isActive()) return false;
+		return audio.setLoopEndMs(audio.getPositionMs());
+	}
+
+	public void clearAbLoop() {
+		audio.clearLoop();
 	}
 
 	public synchronized void playNextInQueue(TrackInfo track) {

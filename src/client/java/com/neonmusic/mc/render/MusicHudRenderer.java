@@ -612,10 +612,11 @@ public class MusicHudRenderer {
 	private String resolveContextLabel(TrackInfo track, boolean editorPreview) {
 		long sleepRem = controller.getSleepTimerRemainingSec();
 		String sleepPrefix = sleepRem > 0L ? ("Сон " + UiRenderHelper.formatTime(sleepRem * 1000L) + " • ") : "";
+		String loopPrefix = controller.audio().isLoopActive() ? "A–B • " : "";
 		NeonMusicConfig.SpeedMode sm = controller.config().speedMode;
 		String speedPrefix = (sm != null && sm != NeonMusicConfig.SpeedMode.NORMAL)
 			? (String.format(java.util.Locale.ROOT, "%.2fx • ", sm.rate())) : "";
-		String prefix = sleepPrefix + speedPrefix;
+		String prefix = sleepPrefix + loopPrefix + speedPrefix;
 		if (track == null && !editorPreview) {
 			return prefix + (controller.isLoggedIn() ? "Яндекс Музыка" : "Войдите через [M]");
 		}

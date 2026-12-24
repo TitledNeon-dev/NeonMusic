@@ -46,6 +46,10 @@ public class Mp3AudioEngine {
 	private volatile float eqMidGain = 1.0f;
 	private volatile float eqHighGain = 1.0f;
 	private volatile float playbackRate = 1.0f; // 0.75 .. 1.35 (Slowed / Nightcore tape pitch+speed!)
+	private volatile boolean autoNormalize = false; // Real-time RMS Auto-Gain Control (AGC)
+	private volatile float agcGain = 1.0f;
+	private volatile long loopStartMs = -1L;
+	private volatile long loopEndMs = -1L;
 	private volatile double clockAnchorMs = 0.0;
 	private volatile float clockAnchorRate = 1.0f;
 	private volatile String playingTrackId = "";
@@ -124,6 +128,57 @@ public class Mp3AudioEngine {
 
 	public float getPlaybackRate() {
 		return playbackRate;
+	}
+
+	public void setAutoNormalize(boolean enabled) {
+		this.autoNormalize = enabled;
+		if (!enabled) {
+			this.agcGain = 1.0f;
+		}
+	}
+
+	public boolean isAutoNormalizeEnabled() {
+		return autoNormalize;
+	}
+
+	public float getCurrentAgcGain() {
+		return autoNormalize ? agcGain : 1.0f;
+	}
+
+	public void setLoopStartMs(long ms) {
+		long clamped = Math.max(0L, ms);
+		this.loopStartMs = clamped;
+		if (this.loopEndMs >= 0L && this.loopEndMs <= clamped + 1000L) {
+			this.loopEndMs = -1L;
+		}
+	}
+
+	public boolean setLoopEndMs(long ms) {
+		long a = this.loopStartMs;
+		if (a < 0L || ms < a + 1000L) {
+			return false;
+		}
+		this.loopEndMs = ms;
+		return true;
+	}
+
+	public void clearLoop() {
+		this.loopStartMs = -1L;
+		this.loopEndMs = -1L;
+	}
+
+	public long getLoopStartMs() {
+		return loopStartMs;
+	}
+
+	public long getLoopEndMs() {
+		return loopEndMs;
+	}
+
+	public boolean isLoopActive() {
+		long a = loopStartMs;
+		long b = loopEndMs;
+		return a >= 0L && b >= a + 1000L;
 	}
 
 	public boolean isPlaying() {
@@ -230,6 +285,8 @@ public class Mp3AudioEngine {
 		this.lineStartFramePos = 0L;
 		this.lastMeasuredPosMs = 0L;
 		this.lastMeasuredNano = 0L;
+		this.agcGain = 1.0f;
+		this.clearLoop();
 		this.seekRequestMs.set(-1L);
 		this.seeking.set(false);
 		this.paused.set(false);
@@ -307,6 +364,8 @@ public class Mp3AudioEngine {
 			pauseRequested.set(false);
 			buffering.set(false);
 			seeking.set(false);
+			clearLoop();
+			agcGain = 1.0f;
 			lastMeasuredPosMs = 0L;
 			lastMeasuredNano = 0L;
 			audioLevel = 0.0f;
@@ -413,6 +472,20 @@ public class Mp3AudioEngine {
 
 						Header header = bitstream.readFrame();
 						if (header == null) {
+							if (isLoopActive()) {
+								startAtMs = loopStartMs;
+								decodedBaseMs = loopStartMs;
+								clockAnchorMs = loopStartMs;
+								clockAnchorRate = playbackRate;
+								lastMeasuredPosMs = loopStartMs;
+								lastMeasuredNano = 0L;
+								if (line != null && line.isOpen()) {
+									line.flush();
+									lineStartFramePos = line.getLongFramePosition();
+								}
+								needSeekRestart = true;
+								break;
+							}
 							completedNaturally = true;
 							break;
 						}
@@ -432,6 +505,13 @@ public class Mp3AudioEngine {
 
 						if (byteLen <= 0 || sampleRate <= 0 || channels <= 0) {
 							elapsedMs += header.ms_per_frame();
+
+						// Seamless A-B chorus/segment loop trigger
+						long loopB = loopEndMs;
+						long loopA = loopStartMs;
+						if (loopA >= 0L && loopB >= loopA + 1000L && elapsedMs >= loopB && seekRequestMs.get() < 0L) {
+							seekRequestMs.set(loopA);
+						}
 							continue;
 						}
 
@@ -478,6 +558,7 @@ public class Mp3AudioEngine {
 						float midG = eqMidGain;
 						float highG = eqHighGain;
 						boolean eqActive = (Math.abs(lowG - 1.0f) > 0.01f || Math.abs(midG - 1.0f) > 0.01f || Math.abs(highG - 1.0f) > 0.01f);
+						float agcScale = autoNormalize ? agcGain : 1.0f;
 						float lpAlpha = Math.min(0.22f, (float) (2.0 * Math.PI * 210.0 / Math.max(8000, sampleRate)));
 						float hpAlpha = Math.min(0.65f, (float) (2.0 * Math.PI * 3100.0 / Math.max(8000, sampleRate)));
 
@@ -501,7 +582,7 @@ public class Mp3AudioEngine {
 								monoVal += rawNorm;
 								sumSq += rawNorm * rawNorm;
 
-								// Real 3-band Low/Mid/High EQ + Bass Boost + soft tanh headroom limiter
+								// Real 3-band Low/Mid/High EQ + Bass Boost + RMS AGC + soft tanh headroom limiter
 								float outNorm = rawNorm;
 								if (eqActive) {
 									float lowBand, highBand;
@@ -518,9 +599,10 @@ public class Mp3AudioEngine {
 									}
 									float midBand = rawNorm - lowBand - highBand;
 									outNorm = lowBand * lowG + midBand * midG + highBand * highG;
-									if (outNorm > 0.85f || outNorm < -0.85f) {
-										outNorm = (float) Math.tanh(outNorm);
-									}
+								}
+								outNorm *= agcScale;
+								if ((eqActive || agcScale > 1.01f) && (outNorm > 0.85f || outNorm < -0.85f)) {
+									outNorm = (float) Math.tanh(outNorm);
 								}
 
 								int scaled = Math.round(outNorm * 32767.0f * gain * fadeEnv);
@@ -534,9 +616,14 @@ public class Mp3AudioEngine {
 						}
 						currentGain = target;
 
-						// True 16-band Goertzel log-frequency spectrum analyzer!
+						// True 16-band Goertzel log-frequency spectrum analyzer + RMS Auto-Gain Control!
 						float[] mags = computeGoertzelBands(monoRing, monoRingIdx, sampleRate);
 						float rms = (float) Math.sqrt(sumSq / Math.max(1, sampleCount));
+						if (autoNormalize) {
+							agcGain = computeNextAgcGain(agcGain, rms);
+						} else {
+							agcGain = 1.0f;
+						}
 						float subBass = (mags[0] * 0.45f + mags[1] * 0.35f + mags[2] * 0.20f);
 						float onset = Math.max(0.0f, subBass - prevBassEnergy * 1.08f);
 						prevBassEnergy = prevBassEnergy * 0.84f + subBass * 0.16f;
@@ -579,6 +666,13 @@ public class Mp3AudioEngine {
 							}
 						}
 						elapsedMs += header.ms_per_frame();
+
+						// Seamless A-B chorus/segment loop trigger
+						long loopB = loopEndMs;
+						long loopA = loopStartMs;
+						if (loopA >= 0L && loopB >= loopA + 1000L && elapsedMs >= loopB && seekRequestMs.get() < 0L) {
+							seekRequestMs.set(loopA);
+						}
 
 						if (rampingDownToPause && fadeEnv <= 0.001f) {
 							pauseRequested.set(false);
@@ -632,6 +726,20 @@ public class Mp3AudioEngine {
 				activeLine = null;
 			}
 		}
+	}
+
+	/**
+	 * Smooth real-time RMS Auto-Gain Control (AGC) step for consistent loudness across quiet and mastered tracks.
+	 * Uses fast downward attack (prevents loud jumps) and gentle upward release, ignoring near-silence noise floors.
+	 */
+	public static float computeNextAgcGain(float currentAgc, float frameRms) {
+		float cur = Float.isNaN(currentAgc) ? 1.0f : Math.max(0.55f, Math.min(1.65f, currentAgc));
+		if (Float.isNaN(frameRms) || frameRms < 0.015f) {
+			return cur + (1.0f - cur) * 0.015f;
+		}
+		float target = Math.max(0.55f, Math.min(1.65f, 0.19f / frameRms));
+		float alpha = target < cur ? 0.14f : 0.035f;
+		return Math.max(0.55f, Math.min(1.65f, cur + (target - cur) * alpha));
 	}
 
 	/**

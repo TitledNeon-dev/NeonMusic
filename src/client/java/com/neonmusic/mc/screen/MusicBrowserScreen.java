@@ -883,8 +883,22 @@ public class MusicBrowserScreen extends Screen {
 		float progress = active != null ? Math.min(1.0f, (float) posMs / durMs) : 0.0f;
 		boolean seekHover = active != null && mx >= winX + 4 && mx <= winX + winW - 4 && my >= barY - 4 && my <= barY + 8;
 		int seekH = (seekHover || draggingSeek) ? 4 : 2;
-		UiRenderHelper.drawProgressBar(g, winX + 6, barY - (seekH - 2) / 2, winW - 12, seekH,
+		int seekY = barY - (seekH - 2) / 2;
+		UiRenderHelper.drawProgressBar(g, winX + 6, seekY, winW - 12, seekH,
 			progress, 0x22FFFFFF, UiRenderHelper.YM_YELLOW, seekHover || draggingSeek);
+
+		// A-B Chorus Loop visual markers on seekbar (v1.3.4)
+		if (active != null && audio.getLoopStartMs() >= 0L) {
+			float aFrac = Math.max(0.0f, Math.min(1.0f, (float) audio.getLoopStartMs() / durMs));
+			int aX = winX + 6 + Math.round((winW - 12) * aFrac);
+			if (audio.isLoopActive()) {
+				float bFrac = Math.max(aFrac, Math.min(1.0f, (float) audio.getLoopEndMs() / durMs));
+				int bX = winX + 6 + Math.round((winW - 12) * bFrac);
+				g.fill(aX, seekY, Math.max(aX + 2, bX), seekY + seekH, 0xCC5EE7FF);
+				g.fill(bX - 1, seekY - 2, bX + 1, seekY + seekH + 2, 0xFF5EE7FF);
+			}
+			g.fill(aX - 1, seekY - 2, aX + 1, seekY + seekH + 2, 0xFF5EE7FF);
+		}
 
 		int covX = winX + 12;
 		int covY = barY + 10;
@@ -934,9 +948,10 @@ public class MusicBrowserScreen extends Screen {
 		drawControlIcon(g, cx + 42, iconY, 11, repIcon, repCol, mx, my);
 
 		if (active != null) {
-			String timeStr = UiRenderHelper.formatTime(posMs) + " / " + UiRenderHelper.formatTime(durMs);
-			MutableComponent tc = UiRenderHelper.uiText(timeStr, UiRenderHelper.YM_TEXT_DIM);
-			g.text(this.font, tc, cx - this.font.width(tc) / 2, barY + 42, UiRenderHelper.YM_TEXT_DIM, false);
+			String loopTag = audio.isLoopActive() ? " • A–B" : (audio.getLoopStartMs() >= 0L ? " • A..." : "");
+			String timeStr = UiRenderHelper.formatTime(posMs) + " / " + UiRenderHelper.formatTime(durMs) + loopTag;
+			MutableComponent tc = UiRenderHelper.uiText(timeStr, audio.isLoopActive() ? 0xFF5EE7FF : UiRenderHelper.YM_TEXT_DIM);
+			g.text(this.font, tc, cx - this.font.width(tc) / 2, barY + 42, audio.isLoopActive() ? 0xFF5EE7FF : UiRenderHelper.YM_TEXT_DIM, false);
 		}
 
 		NeonMusicConfig cfg = controller.config();
@@ -975,7 +990,8 @@ public class MusicBrowserScreen extends Screen {
 			{"Чат [T] + HUD", "Кнопки, перемотка + колёсико громкости"},
 			{"/nm play <текст>", "Найти и сразу включить трек из чата"},
 			{"/nm now / mute / stats", "Карточка трека / Mute / Статистика и Топ-хиты"},
-			{"/nm speed / eq", "Slowed & Nightcore (0.82x-1.25x) / Эквалайзер"},
+			{"/nm speed / eq / agc", "Slowed & Nightcore / Эквалайзер / Авто-громкость"},
+			{"/nm loop [a|b|clear]", "Петля припева A-B с маркерами на таймлайне"},
 			{"/nm radio / dislike", "Волна по треку / обучить Волну (дизлайк)"},
 			{"/nm theme <шаблон>", "Своя 3D-тема (cyber/winter/sakura...)"},
 			{"/nm listen <ник>", "Слушать трек другого игрока синхронно!"},

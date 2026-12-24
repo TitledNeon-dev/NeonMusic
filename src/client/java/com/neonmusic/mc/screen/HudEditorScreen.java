@@ -337,6 +337,33 @@ public class HudEditorScreen extends Screen {
 		audioItems.add(new ToggleSpec("Скорость / Nightcore", "Реальный DSP-ресемплинг: Slowed (0.82x), Chill, Sped Up, Nightcore (1.25x)", () -> c.speedMode.label(),
 			() -> c.speedMode != NeonMusicConfig.SpeedMode.NORMAL,
 			() -> controller.applySpeedMode(c.speedMode.next())));
+		audioItems.add(new ToggleSpec("Авто-выравнивание (AGC)", "Подтягивает тихие треки и мягко сглаживает слишком громкие в реальном времени",
+			() -> c.audioAutoNormalize ? "ВКЛ" : "ВЫКЛ",
+			() -> c.audioAutoNormalize,
+			() -> controller.setAutoNormalize(!c.audioAutoNormalize)));
+		audioItems.add(new SectionHeader("Петля припева (A–B Loop)"));
+		audioItems.add(new ActionRowSpec(List.of(
+			new ActionBtn("Точка A", "Отметить начало петли на текущем моменте трека (/nm loop a)", () -> {
+				if (controller.markAbLoopStart()) {
+					hudRenderer.showToast("Петля A: " + UiRenderHelper.formatTime(controller.audio().getLoopStartMs()), 2000L);
+				} else {
+					hudRenderer.showToast("Сначала включите трек", 1800L);
+				}
+			}),
+			new ActionBtn("Точка B", "Замкнуть петлю припева на текущем моменте (/nm loop b)", () -> {
+				if (controller.markAbLoopEnd()) {
+					hudRenderer.showToast("Петля A–B активна: "
+						+ UiRenderHelper.formatTime(controller.audio().getLoopStartMs()) + " – "
+						+ UiRenderHelper.formatTime(controller.audio().getLoopEndMs()), 2600L);
+				} else {
+					hudRenderer.showToast("Сначала поставьте точку A (минимум за 1 сек до B)", 2400L);
+				}
+			}),
+			new ActionBtn("Сброс A–B", "Выключить зацикливание фрагмента (/nm loop clear)", () -> {
+				controller.clearAbLoop();
+				hudRenderer.showToast("Петля A–B отключена", 1800L);
+			})
+		)));
 		audioItems.add(new ToggleSpec("Глушить музыку Minecraft", "Отключать ванильную фоновую музыку, пока играет Яндекс", () -> c.duckMinecraftMusic ? "ВКЛ" : "ВЫКЛ",
 			() -> c.duckMinecraftMusic, () -> c.duckMinecraftMusic = !c.duckMinecraftMusic));
 		audioItems.add(new ToggleSpec("Пауза при паузе мира (ESC)", "Ставить трек на паузу при открытии меню паузы", () -> c.pauseOnGamePause ? "ВКЛ" : "ВЫКЛ",
@@ -397,6 +424,24 @@ public class HudEditorScreen extends Screen {
 		multiItems.add(new ToggleSpec("Текст песни над головой", "Показывать живую строчку текста песни снизу плеера над головой",
 			() -> c.overheadShowLyrics ? "ВКЛ" : "ВЫКЛ",
 			() -> c.overheadShowLyrics, () -> c.overheadShowLyrics = !c.overheadShowLyrics));
+		multiItems.add(new ToggleSpec("Тост о музыке друзей", "Уведомление, когда рядом появляется игрок с NeonMusic",
+			() -> c.overheadJoinToasts ? "ВКЛ" : "ВЫКЛ",
+			() -> c.overheadJoinToasts, () -> c.overheadJoinToasts = !c.overheadJoinToasts));
+
+		multiItems.add(new SectionHeader("Быстрые действия с друзьями"));
+		multiItems.add(new ActionRowSpec(List.of(
+			new ActionBtn("Слушать друга", "В 1 клик синхронизироваться с треком ближайшего друга с NeonMusic", () -> {
+				var cl = com.neonmusic.NeonMusicClient.getInstance();
+				Minecraft mc = Minecraft.getInstance();
+				if (cl != null && cl.getPresenceManager() != null && mc != null && mc.player != null) {
+					cl.getPresenceManager().listenAlongWithFirstNearbyPlayer(mc.player.getUUID(), mc.player.getName().getString());
+				}
+			}),
+			new ActionBtn("Список в чат", "Показать всех игроков с NeonMusic рядом и статус сети", () -> {
+				var cl = com.neonmusic.NeonMusicClient.getInstance();
+				if (cl != null) cl.sendOverheadStatusToChat();
+			})
+		)));
 
 		multiItems.add(new SectionHeader("Внешний вид над головой"));
 		multiItems.add(new SliderSpec("Размер плеера", "Масштаб 3D-карточки плеера над головой игроков", 0.60f, 1.80f,
@@ -752,6 +797,7 @@ public class HudEditorScreen extends Screen {
 							controller.setBassBoost(controller.config().bassBoost);
 							controller.applyEqPreset(controller.config().eqPreset);
 							controller.applySpeedMode(controller.config().speedMode);
+							controller.setAutoNormalize(controller.config().audioAutoNormalize);
 							controller.config().save();
 							hudRenderer.showToast("Все настройки сброшены (аккаунт сохранён)", 2600L);
 						}
