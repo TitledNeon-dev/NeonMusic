@@ -4,7 +4,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.neonmusic.api.YandexAuthService;
+import com.neonmusic.api.YandexMusicApi;
 import com.neonmusic.audio.MusicPlayerController;
+import com.neonmusic.audio.WorldVibeDetector;
 import com.neonmusic.config.ListeningHistoryStore;
 import com.neonmusic.config.NeonMusicConfig;
 import com.neonmusic.lyrics.CustomTrackThemeStore;
@@ -260,6 +262,18 @@ public class NeonMusicClient implements ClientModInitializer {
 			}))
 			.then(ClientCommands.literal("np").executes(ctx -> {
 				sendNowPlayingCardToChat();
+				return 1;
+			}))
+			.then(ClientCommands.literal("quote").executes(ctx -> {
+				sendCurrentLyricQuote();
+				return 1;
+			}))
+			.then(ClientCommands.literal("worldvibe").executes(ctx -> {
+				triggerWorldDjWave();
+				return 1;
+			}))
+			.then(ClientCommands.literal("dj").executes(ctx -> {
+				triggerWorldDjWave();
 				return 1;
 			}))
 			.then(buildStatsCommandNode())
@@ -777,6 +791,56 @@ public class NeonMusicClient implements ClientModInitializer {
 
 		McCompat.sendClientChat(header.append(desc).append(webLink).append(inGameBtn).append(hudBtn));
 		hudRenderer.showToast("Войдите в Яндекс Музыку — ссылка в чате или нажмите [M]", 6500L);
+	}
+
+	public void triggerWorldDjWave() {
+		if (!controller.isLoggedIn()) {
+			openLoginScreen();
+			return;
+		}
+		var vibe = WorldVibeDetector.resolveVibe(McCompat.captureWorldContext());
+		controller.startMyWave(vibe.station(), vibe.displayName());
+		hudRenderer.showToast("Мировой DJ: " + vibe.displayName(), 2600L);
+	}
+
+	public void sendCurrentLyricQuote() {
+		var cur = controller.getCurrentTrack();
+		if (cur == null) {
+			hudRenderer.showToast("Сейчас ничего не играет", 1800L);
+			return;
+		}
+		String line = "";
+		var lyr = controller.getCurrentLyrics();
+		if (lyr != null && !lyr.isEmpty() && YandexMusicApi.stripAlbumId(cur.id()).equals(lyr.trackId())) {
+			long syncPos = controller.audio().getPositionMs() + config.getEffectiveLyricOffsetMs(cur.id());
+			int idx = lyr.findActiveLineIndex(syncPos);
+			if (idx >= 0 && idx < lyr.lines().size()) {
+				line = lyr.lines().get(idx).text();
+			} else if (!lyr.lines().isEmpty()) {
+				line = lyr.lines().get(0).text();
+			}
+		}
+		String formatted = WorldVibeDetector.formatLyricQuote(line, cur);
+		McCompat.setClipboard(formatted);
+		hudRenderer.showToast(line.isBlank() ? "Трек скопирован в буфер!" : "Цитата скопирована в буфер!", 2200L);
+
+		URI shareUri;
+		try {
+			shareUri = URI.create(cur.shareUrl());
+		} catch (Exception e) {
+			shareUri = URI.create("https://music.yandex.ru");
+		}
+		MutableComponent msg = Component.literal("♪ Цитата из трека:\n")
+			.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF).withBold(true))
+			.append(Component.literal(formatted + "\n")
+				.setStyle(Style.EMPTY.withColor(0xF5F5F7).withBold(false)))
+			.append(Component.literal("Скопировано в буфер!  ")
+				.setStyle(Style.EMPTY.withColor(0x39D98A)))
+			.append(Component.literal("[Открыть в Яндексе]")
+				.setStyle(Style.EMPTY.withColor(UiRenderHelper.YM_YELLOW & 0xFFFFFF).withUnderlined(true)
+					.withClickEvent(new ClickEvent.OpenUrl(shareUri))
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal(cur.shareUrl())))));
+		McCompat.sendClientChat(msg);
 	}
 
 	private void sendListeningStatsToChat() {

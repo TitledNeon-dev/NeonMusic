@@ -2,6 +2,12 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.6] — Live Karaoke Sync Toolbar, Lyric Quotes (`/nm quote`) & Minecraft World DJ
+- **Live Per-Track LRC Calibration Toolbar (`MusicBrowserScreen` → `Текст`)**: fine-tune lyrics timing on the fly with **`-50`**, live **`0мс`** reset badge, and **`+50`** buttons directly in the Karaoke tab header!
+- **Lyric Quotes to Clipboard & Chat (`/nm quote` + Right-Click)**: click **`Цитата`** in the Karaoke tab, right-click any lyric line, or type `/nm quote` to copy `«Строчка» — Исполнитель — Трек` and print a clickable quote card in chat.
+- **Dynamic Minecraft World DJ (`WorldVibeDetector` + `/nm worldvibe` / `/nm dj`)**: automatically detects your dimension (Nether → Rock, End → Electronics), weather (Rain/Thunder), travel (Elytra/Boat → Driving), underwater, and night/sunset/daytime — adding a glowing 1-click World-DJ chip directly on the **«Моя волна»** tab!
+- Expanded automated test suite to **31 JUnit tests**.
+
 ## [v1.3.5] — Studio Stereo Reverb, 8D Orbit Audio & 1-Click Slowed+Reverb
 - **Stereo Schroeder-Damped Reverb DSP (`Mp3AudioEngine.StereoReverbDsp`)**: zero-GC 4-comb stereo-decorrelated reverb + allpass diffuser with 4 studio presets (**Выкл**, **Комната**, **Концерт**, **Космос (S+R)**) via `H` → `Аудио` or `/nm reverb [off|room|hall|space]`.
 - **8D Surround Orbit Audio (`audio8dMode`)**: smooth constant-power 360° headphone rotation with depth modulation (`H` → `Аудио` or `/nm 8d`).

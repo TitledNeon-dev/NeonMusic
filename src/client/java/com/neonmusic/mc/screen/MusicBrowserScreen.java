@@ -9,6 +9,7 @@ import com.neonmusic.api.model.PlaylistInfo;
 import com.neonmusic.api.model.TrackInfo;
 import com.neonmusic.audio.Mp3AudioEngine;
 import com.neonmusic.audio.MusicPlayerController;
+import com.neonmusic.audio.WorldVibeDetector;
 import com.neonmusic.config.ListeningHistoryStore;
 import com.neonmusic.config.NeonMusicConfig;
 import com.neonmusic.lyrics.SpecialTrackTheme;
@@ -361,13 +362,45 @@ public class MusicBrowserScreen extends Screen {
 			RetinaUiAssets.drawIcon(g, RetinaUiAssets.Icon.REFRESH, refX + 5, refY + 5, 10,
 				controller.isLibraryLoading() ? UiRenderHelper.YM_YELLOW : (refHover ? UiRenderHelper.YM_TEXT : UiRenderHelper.YM_TEXT_MUTED));
 		} else if (activeTab == Tab.LYRICS) {
-			int cmX = contentX + contentW - 86;
-			boolean cmH = mx >= cmX && mx <= cmX + 74 && my >= contentY + 10 && my <= contentY + 27;
-			UiRenderHelper.drawModernButton(g, this.font, cmX, contentY + 10, 74, 17, 8,
-				karaokeCinemaMode ? "Список" : "Кино-режим",
+			int cmW = 58;
+			int cmX = contentX + contentW - 12 - cmW;
+			boolean cmH = mx >= cmX && mx <= cmX + cmW && my >= contentY + 10 && my <= contentY + 27;
+			UiRenderHelper.drawModernButton(g, this.font, cmX, contentY + 10, cmW, 17, 8,
+				karaokeCinemaMode ? "Список" : "Кино",
 				karaokeCinemaMode ? UiRenderHelper.YM_YELLOW : 0xFF1A1A21,
 				karaokeCinemaMode ? UiRenderHelper.YM_YELLOW_HOVER : 0xFF282832,
 				karaokeCinemaMode ? 0xFF111114 : UiRenderHelper.YM_YELLOW, cmH);
+
+			if (active != null) {
+				int qW = 46;
+				int qX = cmX - 5 - qW;
+				boolean qH = mx >= qX && mx <= qX + qW && my >= contentY + 10 && my <= contentY + 27;
+				UiRenderHelper.drawModernButton(g, this.font, qX, contentY + 10, qW, 17, 8,
+					"Цитата", 0xFF1A1A21, 0xFF282832, 0xFF5EE7FF, qH);
+
+				// Live per-track LRC sync calibration (-50ms / value / +50ms)
+				int curTrackOff = controller.config().perTrackOffsets != null
+					? controller.config().perTrackOffsets.getOrDefault(YandexMusicApi.stripAlbumId(active.id()), 0) : 0;
+				int pW = 30;
+				int pX = qX - 6 - pW;
+				boolean pH = mx >= pX && mx <= pX + pW && my >= contentY + 10 && my <= contentY + 27;
+				UiRenderHelper.drawModernButton(g, this.font, pX, contentY + 10, pW, 17, 8,
+					"+50", 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_TEXT, pH);
+
+				int vW = 40;
+				int vX = pX - 3 - vW;
+				boolean vH = mx >= vX && mx <= vX + vW && my >= contentY + 10 && my <= contentY + 27;
+				String offLbl = (curTrackOff > 0 ? "+" : "") + curTrackOff + "мс";
+				UiRenderHelper.drawModernButton(g, this.font, vX, contentY + 10, vW, 17, 8,
+					offLbl, 0xFF16161D, 0xFF24242F,
+					curTrackOff != 0 ? UiRenderHelper.YM_YELLOW : UiRenderHelper.YM_TEXT_MUTED, vH);
+
+				int mW = 30;
+				int mX = vX - 3 - mW;
+				boolean mH = mx >= mX && mx <= mX + mW && my >= contentY + 10 && my <= contentY + 27;
+				UiRenderHelper.drawModernButton(g, this.font, mX, contentY + 10, mW, 17, 8,
+					"-50", 0xFF1A1A21, 0xFF282832, UiRenderHelper.YM_TEXT, mH);
+			}
 		} else {
 			int refX = contentX + contentW - 32;
 			int refY = contentY + 10;
@@ -705,6 +738,23 @@ public class MusicBrowserScreen extends Screen {
 
 		int chipX = bx;
 		int chipY = by + bh + 9;
+		// Dynamic Minecraft World DJ chip ("Под мир: Ночь/Дождь/Незер/Энд/В пути")
+		WorldVibeDetector.SuggestedVibe worldVibe = WorldVibeDetector.resolveVibe(McCompat.captureWorldContext());
+		{
+			MutableComponent wv = UiRenderHelper.uiText(worldVibe.chipLabel(), UiRenderHelper.YM_TEXT);
+			int cw = this.font.width(wv) + 20;
+			if (chipX + cw <= bx + bw) {
+				boolean active = controller.isWaveMode() && worldVibe.displayName().equals(controller.getCurrentContextName());
+				boolean hover = mx >= chipX && mx <= chipX + cw && my >= chipY && my <= chipY + 19;
+				int bg = active ? worldVibe.accentColor() : (hover ? 0xFF262634 : 0xFF181822);
+				int fg = active ? 0xFF111114 : (hover ? UiRenderHelper.YM_TEXT : worldVibe.accentColor());
+				RetinaUiAssets.drawSmoothRoundedRect(g, chipX, chipY, cw, 19, 9, bg);
+				RetinaUiAssets.drawSmoothRoundedBorder(g, chipX, chipY, cw, 19, 9, UiRenderHelper.withAlpha(worldVibe.accentColor(), 0.55f));
+				RetinaUiAssets.drawCircle(g, chipX + 6, chipY + 7, 5, active ? 0xFF111114 : worldVibe.accentColor());
+				g.text(this.font, UiRenderHelper.uiText(worldVibe.chipLabel(), fg), chipX + 14, chipY + 6, fg, false);
+				chipX += cw + 5;
+			}
+		}
 		for (WaveVibe vibe : WAVE_VIBES) {
 			MutableComponent vc = UiRenderHelper.uiText(vibe.label(), UiRenderHelper.YM_TEXT);
 			int cw = this.font.width(vc) + 16;
@@ -992,6 +1042,7 @@ public class MusicBrowserScreen extends Screen {
 			{"/nm now / mute / stats", "Карточка трека / Mute / Статистика и Топ-хиты"},
 			{"/nm speed / reverb / 8d", "Slowed+Reverb (/nm sr), Nightcore, 8D-орбита"},
 			{"/nm loop / agc / eq", "Петля A-B / Авто-громкость / Эквалайзер"},
+			{"/nm quote / worldvibe", "Цитата строки в чат / Волна под биом и погоду"},
 			{"/nm radio / dislike", "Волна по треку / обучить Волну (дизлайк)"},
 			{"/nm theme <шаблон>", "Своя 3D-тема (cyber/winter/sakura...)"},
 			{"/nm listen <ник>", "Слушать трек другого игрока синхронно!"},
@@ -1037,8 +1088,25 @@ public class MusicBrowserScreen extends Screen {
 		double mx = event.x();
 		double my = event.y();
 
-		// Right-click on any track row -> Play Next in queue!
+		// Right-click on any track row -> Play Next in queue; right-click on Karaoke lyric -> Copy quote!
 		if (event.isRightMouse()) {
+			if (activeTab == Tab.LYRICS && !karaokeCinemaMode) {
+				int bx = contentX + 12, by = contentY + 34, bw = contentW - 24;
+				int lyrTop = by + 52, lyrBottom = barY - 18;
+				LyricsData lyrics = controller.getCurrentLyrics();
+				TrackInfo active = controller.getCurrentTrack();
+				if (lyrics != null && active != null && mx >= bx + 10 && mx <= bx + bw - 14 && my >= lyrTop && my <= lyrBottom) {
+					int lineIdx = (int) Math.floor((my - lyrTop + scrollOffset) / 22.0);
+					if (lineIdx >= 0 && lineIdx < lyrics.lines().size()) {
+						String line = lyrics.lines().get(lineIdx).text();
+						String quote = WorldVibeDetector.formatLyricQuote(line, active);
+						McCompat.setClipboard(quote);
+						hudRenderer.showToast("Цитата скопирована: «" + (line.length() > 32 ? line.substring(0, 30) + "…" : line) + "»", 2400L);
+						return true;
+					}
+				}
+				return false;
+			}
 			int listTop = getTrackListTop();
 			int listBottom = barY - 6;
 			if (activeTab != Tab.LYRICS && !(activeTab == Tab.PLAYLISTS && openedPlaylist == null)
@@ -1161,10 +1229,46 @@ public class MusicBrowserScreen extends Screen {
 				return true;
 			}
 		} else if (activeTab == Tab.LYRICS) {
-			int cmX = contentX + contentW - 86;
-			if (mx >= cmX && mx <= cmX + 74 && my >= contentY + 10 && my <= contentY + 27) {
+			int cmW = 58;
+			int cmX = contentX + contentW - 12 - cmW;
+			if (mx >= cmX && mx <= cmX + cmW && my >= contentY + 10 && my <= contentY + 27) {
 				karaokeCinemaMode = !karaokeCinemaMode;
 				return true;
+			}
+			TrackInfo active = controller.getCurrentTrack();
+			if (active != null && my >= contentY + 10 && my <= contentY + 27) {
+				int qW = 46;
+				int qX = cmX - 5 - qW;
+				if (mx >= qX && mx <= qX + qW) {
+					var cl = com.neonmusic.NeonMusicClient.getInstance();
+					if (cl != null) cl.sendCurrentLyricQuote();
+					return true;
+				}
+				int pW = 30;
+				int pX = qX - 6 - pW;
+				int vW = 40;
+				int vX = pX - 3 - vW;
+				int mW = 30;
+				int mX = vX - 3 - mW;
+				int curOff = controller.config().perTrackOffsets != null
+					? controller.config().perTrackOffsets.getOrDefault(YandexMusicApi.stripAlbumId(active.id()), 0) : 0;
+				if (mx >= pX && mx <= pX + pW) {
+					controller.config().setTrackOffsetMs(active.id(), curOff + 50);
+					int nextOff = controller.config().perTrackOffsets.getOrDefault(YandexMusicApi.stripAlbumId(active.id()), 0);
+					hudRenderer.showToast("Синхронизация трека: " + (nextOff >= 0 ? "+" : "") + nextOff + " мс", 1600L);
+					return true;
+				}
+				if (mx >= vX && mx <= vX + vW) {
+					controller.config().setTrackOffsetMs(active.id(), 0);
+					hudRenderer.showToast("Сдвиг трека сброшен (0 мс)", 1600L);
+					return true;
+				}
+				if (mx >= mX && mx <= mX + mW) {
+					controller.config().setTrackOffsetMs(active.id(), curOff - 50);
+					int nextOff = controller.config().perTrackOffsets.getOrDefault(YandexMusicApi.stripAlbumId(active.id()), 0);
+					hudRenderer.showToast("Синхронизация трека: " + (nextOff >= 0 ? "+" : "") + nextOff + " мс", 1600L);
+					return true;
+				}
 			}
 		} else {
 			int refX = contentX + contentW - 32;
@@ -1231,6 +1335,18 @@ public class MusicBrowserScreen extends Screen {
 			}
 			int chipX = bx;
 			int chipY = by + bh + 9;
+			WorldVibeDetector.SuggestedVibe worldVibe = WorldVibeDetector.resolveVibe(McCompat.captureWorldContext());
+			{
+				int cw = this.font.width(UiRenderHelper.uiText(worldVibe.chipLabel(), UiRenderHelper.YM_TEXT)) + 20;
+				if (chipX + cw <= bx + bw) {
+					if (mx >= chipX && mx <= chipX + cw && my >= chipY && my <= chipY + 19) {
+						controller.startMyWave(worldVibe.station(), worldVibe.displayName());
+						hudRenderer.showToast("Мировой DJ: " + worldVibe.displayName(), 2400L);
+						return true;
+					}
+					chipX += cw + 5;
+				}
+			}
 			for (WaveVibe vibe : WAVE_VIBES) {
 				int cw = this.font.width(UiRenderHelper.uiText(vibe.label(), UiRenderHelper.YM_TEXT)) + 16;
 				if (chipX + cw > bx + bw) break;

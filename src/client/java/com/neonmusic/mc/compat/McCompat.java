@@ -80,4 +80,20 @@ public final class McCompat {
 	public static void registerWorldSubmitCollector(Consumer<LevelSubmitContext> collector) {
 		LevelRenderEvents.COLLECT_SUBMITS.register(collector::accept);
 	}
+
+	public static com.neonmusic.audio.WorldVibeDetector.WorldContext captureWorldContext() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.level == null || mc.player == null) {
+			return null;
+		}
+		String dim = mc.level.dimension() != null ? mc.level.dimension().toString() : "overworld";
+		long clockTicks = mc.level.getOverworldClockTime();
+		boolean raining = mc.level.isRaining();
+		boolean thundering = mc.level.isThundering();
+		boolean flyingOrRiding = mc.player.isFallFlying() || mc.player.isPassenger();
+		boolean underwater = mc.player.isUnderWater();
+		return new com.neonmusic.audio.WorldVibeDetector.WorldContext(
+			dim, clockTicks, raining, thundering, flyingOrRiding, underwater
+		);
+	}
 }

@@ -668,4 +668,40 @@ class NeonMusicCoreTests {
 			assertTrue(power >= 0.62f && power <= 1.05f, "8D panner must preserve balanced power, got " + power);
 		}
 	}
+
+	@Test
+	void detectsMinecraftWorldVibesForDimensionsWeatherAndTime() {
+		var nether = com.neonmusic.audio.WorldVibeDetector.resolveVibe(
+			new com.neonmusic.audio.WorldVibeDetector.WorldContext("minecraft:the_nether", 6000L, false, false, false, false));
+		assertEquals("genre:rock", nether.station());
+
+		var end = com.neonmusic.audio.WorldVibeDetector.resolveVibe(
+			new com.neonmusic.audio.WorldVibeDetector.WorldContext("minecraft:the_end", 6000L, false, false, false, false));
+		assertEquals("genre:electronics", end.station());
+
+		var flight = com.neonmusic.audio.WorldVibeDetector.resolveVibe(
+			new com.neonmusic.audio.WorldVibeDetector.WorldContext("minecraft:overworld", 6000L, false, false, true, false));
+		assertEquals("activity:driving", flight.station());
+
+		var rain = com.neonmusic.audio.WorldVibeDetector.resolveVibe(
+			new com.neonmusic.audio.WorldVibeDetector.WorldContext("minecraft:overworld", 6000L, true, false, false, false));
+		assertEquals("mood:calm", rain.station());
+
+		var night = com.neonmusic.audio.WorldVibeDetector.resolveVibe(
+			new com.neonmusic.audio.WorldVibeDetector.WorldContext("minecraft:overworld", 18_000L, false, false, false, false));
+		assertEquals("mood:calm", night.station());
+
+		var day = com.neonmusic.audio.WorldVibeDetector.resolveVibe(
+			new com.neonmusic.audio.WorldVibeDetector.WorldContext("minecraft:overworld", 6000L, false, false, false, false));
+		assertEquals("mood:energetic", day.station());
+	}
+
+	@Test
+	void formatsLyricQuotesCleanlyWithFallback() {
+		TrackInfo t = new TrackInfo("115640238", "1", "Клановая жизнь", List.of("forestdump"), "", 168000L, "", true, true, true);
+		assertEquals("«Я таскаю с рейдов» — forestdump — Клановая жизнь",
+			com.neonmusic.audio.WorldVibeDetector.formatLyricQuote("  Я таскаю с рейдов  ", t));
+		assertEquals("♪ Клановая жизнь — forestdump",
+			com.neonmusic.audio.WorldVibeDetector.formatLyricQuote("   ", t));
+	}
 }
