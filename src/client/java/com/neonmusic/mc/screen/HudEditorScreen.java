@@ -178,6 +178,8 @@ public class HudEditorScreen extends Screen {
 			() -> c.hudHideOnDebugF3, () -> c.hudHideOnDebugF3 = !c.hudHideOnDebugF3));
 		hudItems.add(new ToggleSpec("Высокий контраст (WCAG)", "Плотный фон и повышенная читаемость текста на ярком небе/снегу", () -> c.hudHighContrast ? "ВКЛ" : "ВЫКЛ",
 			() -> c.hudHighContrast, () -> c.hudHighContrast = !c.hudHighContrast));
+		hudItems.add(new ToggleSpec("Пульс краёв экрана в бит", "Мягкое сияние по краям экрана в цвет обложки на сильном басе", () -> c.hudBeatVignette ? "ВКЛ" : "ВЫКЛ",
+			() -> c.hudBeatVignette, () -> c.hudBeatVignette = !c.hudBeatVignette));
 
 		// === TAB 2: 3D LYRICS ===
 		if (customThemes != null) {
@@ -332,6 +334,9 @@ public class HudEditorScreen extends Screen {
 		audioItems.add(new ToggleSpec("Эквалайзер (EQ пресет)", "6 настоящих 3-полосных DSP-профилей звука", () -> c.eqPreset.label(),
 			() -> c.eqPreset != NeonMusicConfig.EqPreset.FLAT,
 			() -> controller.applyEqPreset(c.eqPreset.next())));
+		audioItems.add(new ToggleSpec("Скорость / Nightcore", "Реальный DSP-ресемплинг: Slowed (0.82x), Chill, Sped Up, Nightcore (1.25x)", () -> c.speedMode.label(),
+			() -> c.speedMode != NeonMusicConfig.SpeedMode.NORMAL,
+			() -> controller.applySpeedMode(c.speedMode.next())));
 		audioItems.add(new ToggleSpec("Глушить музыку Minecraft", "Отключать ванильную фоновую музыку, пока играет Яндекс", () -> c.duckMinecraftMusic ? "ВКЛ" : "ВЫКЛ",
 			() -> c.duckMinecraftMusic, () -> c.duckMinecraftMusic = !c.duckMinecraftMusic));
 		audioItems.add(new ToggleSpec("Пауза при паузе мира (ESC)", "Ставить трек на паузу при открытии меню паузы", () -> c.pauseOnGamePause ? "ВКЛ" : "ВЫКЛ",
@@ -746,6 +751,7 @@ public class HudEditorScreen extends Screen {
 							controller.setVolume(controller.config().volume);
 							controller.setBassBoost(controller.config().bassBoost);
 							controller.applyEqPreset(controller.config().eqPreset);
+							controller.applySpeedMode(controller.config().speedMode);
 							controller.config().save();
 							hudRenderer.showToast("Все настройки сброшены (аккаунт сохранён)", 2600L);
 						}

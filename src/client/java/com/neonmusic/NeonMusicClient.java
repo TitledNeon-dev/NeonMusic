@@ -301,6 +301,7 @@ public class NeonMusicClient implements ClientModInitializer {
 				hudRenderer.showToast("Эквалайзер: " + next.label(), 2200L);
 				return 1;
 			}))
+			.then(buildSpeedCommandNode())
 			.then(ClientCommands.literal("ring").executes(ctx -> {
 				config.world3dSpectrumRing = !config.world3dSpectrumRing;
 				config.save();
@@ -367,6 +368,25 @@ public class NeonMusicClient implements ClientModInitializer {
 					return 1;
 				}))
 			);
+	}
+
+	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildSpeedCommandNode() {
+		var node = ClientCommands.literal("speed").executes(ctx -> {
+			NeonMusicConfig.SpeedMode next = config.speedMode.next();
+			controller.applySpeedMode(next);
+			config.save();
+			hudRenderer.showToast("Скорость: " + next.label(), 2200L);
+			return 1;
+		});
+		for (NeonMusicConfig.SpeedMode m : NeonMusicConfig.SpeedMode.values()) {
+			node.then(ClientCommands.literal(m.cmdKey()).executes(ctx -> {
+				controller.applySpeedMode(m);
+				config.save();
+				hudRenderer.showToast("Скорость: " + m.label(), 2200L);
+				return 1;
+			}));
+		}
+		return node;
 	}
 
 	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildPreviewCommandNode() {

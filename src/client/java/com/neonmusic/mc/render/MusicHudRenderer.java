@@ -51,6 +51,7 @@ public class MusicHudRenderer {
 	private float vinylAngleRad = 0.0f;
 	private float vinylSpeed = 0.0f;
 	private float frostAlpha = 0.0f;
+	private float smoothBeatPulse = 0.0f;
 	private long lastFrameNano = 0L;
 
 	private record MarqueeState(String text, long startedAtMs) {}
@@ -119,6 +120,10 @@ public class MusicHudRenderer {
 		if (cfg.lyrics3dAtmosphericEffects && cfg.hudWinterFrostOverlay && frostAlpha > 0.01f) {
 			renderWinterFrostVignette(g, g.guiWidth(), g.guiHeight(), frostAlpha);
 		}
+		// Optional beat-reactive album-colored screen edge glow on heavy bass hits (v1.3.2)
+		if (cfg.hudBeatVignette && smoothBeatPulse > 0.02f) {
+			renderBeatEdgeVignette(g, g.guiWidth(), g.guiHeight(), smoothAccent, smoothAccent2, smoothBeatPulse);
+		}
 
 		renderVolumeOsd(g, mc.font, g.guiWidth());
 		renderTrackChangeBanner(g, mc.font, g.guiWidth());
@@ -165,6 +170,13 @@ public class MusicHudRenderer {
 			|| (custom != null && custom.resolvedAtmosphere() == CustomTrackThemeStore.Atmosphere.SNOW);
 		float targetFrost = snowActive ? 1.0f : 0.0f;
 		frostAlpha += (targetFrost - frostAlpha) * Math.min(1.0f, dt * 1.4f);
+
+		float rawBeat = controller.audio().isPlaying() ? Math.max(0.0f, (controller.audio().getBeatEnergy() - 0.30f) / 0.70f) : 0.0f;
+		if (rawBeat > smoothBeatPulse) {
+			smoothBeatPulse += (rawBeat - smoothBeatPulse) * Math.min(1.0f, dt * 16.0f);
+		} else {
+			smoothBeatPulse += (rawBeat - smoothBeatPulse) * Math.min(1.0f, dt * 4.2f);
+		}
 	}
 
 	public void renderPlayerAtConfiguredPos(GuiGraphicsExtractor g, boolean editorPreview) {
@@ -600,24 +612,28 @@ public class MusicHudRenderer {
 	private String resolveContextLabel(TrackInfo track, boolean editorPreview) {
 		long sleepRem = controller.getSleepTimerRemainingSec();
 		String sleepPrefix = sleepRem > 0L ? ("Сон " + UiRenderHelper.formatTime(sleepRem * 1000L) + " • ") : "";
+		NeonMusicConfig.SpeedMode sm = controller.config().speedMode;
+		String speedPrefix = (sm != null && sm != NeonMusicConfig.SpeedMode.NORMAL)
+			? (String.format(java.util.Locale.ROOT, "%.2fx • ", sm.rate())) : "";
+		String prefix = sleepPrefix + speedPrefix;
 		if (track == null && !editorPreview) {
-			return sleepPrefix + (controller.isLoggedIn() ? "Яндекс Музыка" : "Войдите через [M]");
+			return prefix + (controller.isLoggedIn() ? "Яндекс Музыка" : "Войдите через [M]");
 		}
 		CustomTrackThemeStore.CustomThemeEntry activeCustom = activeCustomThemeSupplier.get();
 		if (activeCustom != null) {
-			return sleepPrefix + activeCustom.displayBadge();
+			return prefix + activeCustom.displayBadge();
 		}
 		SpecialTrackTheme activeSpecial = activeThemeSupplier.get();
 		if (activeSpecial != SpecialTrackTheme.NONE && !activeSpecial.displayBadge().isBlank()) {
-			return sleepPrefix + activeSpecial.displayBadge();
+			return prefix + activeSpecial.displayBadge();
 		}
 		if (controller.isWaveMode() || (editorPreview && track == null)) {
-			return sleepPrefix + "Моя волна";
+			return prefix + "Моя волна";
 		}
 		if (!controller.getCurrentContextName().isBlank()) {
-			return sleepPrefix + controller.getCurrentContextName();
+			return prefix + controller.getCurrentContextName();
 		}
-		return sleepPrefix + "Яндекс Музыка";
+		return prefix + "Яндекс Музыка";
 	}
 
 	public static void drawCoverArt(
@@ -662,6 +678,16 @@ public class MusicHudRenderer {
 		RetinaUiAssets.drawRadialGlow(g, sw, 0, rx, ry, col);
 		RetinaUiAssets.drawRadialGlow(g, 0, sh, rx, ry, col);
 		RetinaUiAssets.drawRadialGlow(g, sw, sh, rx, ry, col);
+	}
+
+	private static void renderBeatEdgeVignette(GuiGraphicsExtractor g, int sw, int sh, int c1, int c2, float pulse) {
+		int col1 = UiRenderHelper.withAlpha(c1, pulse * 0.24f);
+		int col2 = UiRenderHelper.withAlpha(c2, pulse * 0.20f);
+		int rx = Math.max(95, Math.round(sw * (0.20f + pulse * 0.08f)));
+		int ry = Math.max(75, Math.round(sh * (0.24f + pulse * 0.10f)));
+		RetinaUiAssets.drawRadialGlow(g, 0, sh / 2, rx, ry, col1);
+		RetinaUiAssets.drawRadialGlow(g, sw, sh / 2, rx, ry, col2);
+		RetinaUiAssets.drawRadialGlow(g, sw / 2, sh, rx * 2, ry / 2, col1);
 	}
 
 	private String resolveActiveLyricLine(long posMs, boolean editorPreview) {

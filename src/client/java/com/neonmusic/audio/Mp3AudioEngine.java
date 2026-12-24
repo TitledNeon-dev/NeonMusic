@@ -45,6 +45,9 @@ public class Mp3AudioEngine {
 	private volatile float eqLowGain = 1.0f;
 	private volatile float eqMidGain = 1.0f;
 	private volatile float eqHighGain = 1.0f;
+	private volatile float playbackRate = 1.0f; // 0.75 .. 1.35 (Slowed / Nightcore tape pitch+speed!)
+	private volatile double clockAnchorMs = 0.0;
+	private volatile float clockAnchorRate = 1.0f;
 	private volatile String playingTrackId = "";
 	private volatile long durationMs = 0L;
 	private volatile long decodedBaseMs = 0L;
@@ -100,6 +103,27 @@ public class Mp3AudioEngine {
 		this.eqLowGain = Math.max(0.25f, Math.min(2.2f, low));
 		this.eqMidGain = Math.max(0.25f, Math.min(2.2f, mid));
 		this.eqHighGain = Math.max(0.25f, Math.min(2.2f, high));
+	}
+
+	public void setPlaybackRate(float rate) {
+		float clamped = Math.max(0.75f, Math.min(1.35f, Float.isNaN(rate) ? 1.0f : rate));
+		SourceDataLine line = activeLine;
+		if (line != null && line.isOpen() && Math.abs(clamped - playbackRate) > 0.001f) {
+			int sr = Math.max(8000, activeSampleRate);
+			long curFrames = line.getLongFramePosition();
+			long played = Math.max(0L, curFrames - lineStartFramePos);
+			clockAnchorMs += (played * 1000.0 * clockAnchorRate) / sr;
+			lineStartFramePos = curFrames;
+			clockAnchorRate = clamped;
+			lastMeasuredNano = 0L;
+		} else {
+			clockAnchorRate = clamped;
+		}
+		this.playbackRate = clamped;
+	}
+
+	public float getPlaybackRate() {
+		return playbackRate;
 	}
 
 	public boolean isPlaying() {
@@ -173,7 +197,7 @@ public class Mp3AudioEngine {
 		if (sr <= 0) sr = 44100;
 
 		long playedFrames = Math.max(0L, line.getLongFramePosition() - lineStartFramePos);
-		long hwPos = decodedBaseMs + (playedFrames * 1000L) / sr;
+		long hwPos = Math.round(clockAnchorMs + (playedFrames * 1000.0 * clockAnchorRate) / sr);
 
 		long now = System.nanoTime();
 		long prev = lastMeasuredPosMs;
@@ -183,8 +207,8 @@ public class Mp3AudioEngine {
 			smoothed = hwPos;
 		} else {
 			long dtMs = Math.min(45L, Math.max(0L, (now - prevNano) / 1_000_000L));
-			long predicted = prev + dtMs;
-			// Bidirectional lock to hardware soundcard clock
+			long predicted = prev + Math.round(dtMs * clockAnchorRate);
+			// Bidirectional lock to hardware soundcard clock (tracks Slowed/Nightcore rate accurately!)
 			smoothed = predicted + (hwPos - predicted) / 3L;
 		}
 		lastMeasuredPosMs = smoothed;
@@ -337,6 +361,8 @@ public class Mp3AudioEngine {
 						}
 					}
 					decodedBaseMs = Math.round(elapsedMs);
+					clockAnchorMs = decodedBaseMs;
+					clockAnchorRate = playbackRate;
 					if (line != null && line.isOpen()) {
 						lineStartFramePos = line.getLongFramePosition();
 					}
@@ -345,6 +371,9 @@ public class Mp3AudioEngine {
 					seeking.set(false);
 
 					byte[] pcmBytes = new byte[8192];
+					byte[] resampledBytes = new byte[12288];
+					double[] resamplePhase = new double[]{0.0};
+					short[] prevFrameTail = new short[2];
 					float[] smoothBands = new float[BAND_COUNT];
 					float prevBassEnergy = 0.0f;
 					// 3-band crossover DSP states (L/R) for Bass Boost + 6 EQ Presets!
@@ -359,6 +388,8 @@ public class Mp3AudioEngine {
 							seeking.set(true);
 							startAtMs = pendingSeek;
 							decodedBaseMs = pendingSeek;
+							clockAnchorMs = pendingSeek;
+							clockAnchorRate = playbackRate;
 							lastMeasuredPosMs = pendingSeek;
 							lastMeasuredNano = 0L;
 							if (line != null && line.isOpen()) {
@@ -523,7 +554,30 @@ public class Mp3AudioEngine {
 							}
 						}
 
-						line.write(pcmBytes, 0, byteLen);
+						float rateNow = playbackRate;
+						if (Math.abs(rateNow - 1.0f) < 0.002f) {
+							// Update continuity tail in case user toggles Slowed/Nightcore seamlessly mid-song
+							if (frameSamples > 0) {
+								if (prevFrameTail.length < channels) prevFrameTail = new short[channels];
+								int tailBase = (frameSamples - 1) * channels;
+								for (int ch = 0; ch < channels; ch++) {
+									int pIdx = (tailBase + ch) * 2;
+									prevFrameTail[ch] = (short) ((pcmBytes[pIdx + 1] << 8) | (pcmBytes[pIdx] & 0xFF));
+								}
+							}
+							line.write(pcmBytes, 0, byteLen);
+						} else {
+							if (prevFrameTail.length < channels) prevFrameTail = new short[channels];
+							int maxOutFrames = (int) Math.ceil(frameSamples / Math.max(0.5, rateNow)) + 4;
+							int neededBytes = maxOutFrames * channels * 2;
+							if (resampledBytes.length < neededBytes) {
+								resampledBytes = new byte[neededBytes];
+							}
+							int outFrames = resamplePcm16(pcmBytes, frameSamples, channels, rateNow, resamplePhase, prevFrameTail, resampledBytes);
+							if (outFrames > 0) {
+								line.write(resampledBytes, 0, outFrames * channels * 2);
+							}
+						}
 						elapsedMs += header.ms_per_frame();
 
 						if (rampingDownToPause && fadeEnv <= 0.001f) {
@@ -578,6 +632,57 @@ public class Mp3AudioEngine {
 				activeLine = null;
 			}
 		}
+	}
+
+	/**
+	 * Seamless C0 linear-interpolated 16-bit PCM resampler for real-time Slowed / Chill / Sped Up / Nightcore DSP.
+	 * Preserves fractional phase and previous frame tail across consecutive MP3 frames for zero clicks/pops!
+	 */
+	public static int resamplePcm16(
+		byte[] srcBytes, int srcFrames, int channels,
+		double rate, double[] phaseInOut, short[] prevFrameTail,
+		byte[] dstBytes
+	) {
+		if (srcFrames <= 0 || channels <= 0 || rate <= 0.1) return 0;
+		double phase = phaseInOut[0];
+		int outFrames = 0;
+		int maxOutFrames = dstBytes.length / (channels * 2);
+
+		while (phase < srcFrames && outFrames < maxOutFrames) {
+			int i1 = (int) Math.floor(phase);
+			double frac = phase - i1;
+			for (int ch = 0; ch < channels; ch++) {
+				short s0;
+				if (i1 <= 0) {
+					s0 = prevFrameTail[ch];
+				} else {
+					int idx0 = ((i1 - 1) * channels + ch) * 2;
+					s0 = (short) ((srcBytes[idx0 + 1] << 8) | (srcBytes[idx0] & 0xFF));
+				}
+				int safeI1 = Math.min(srcFrames - 1, Math.max(0, i1));
+				int idx1 = (safeI1 * channels + ch) * 2;
+				short s1 = (short) ((srcBytes[idx1 + 1] << 8) | (srcBytes[idx1] & 0xFF));
+
+				int interp = (int) Math.round(s0 + (s1 - s0) * frac);
+				if (interp > 32767) interp = 32767;
+				else if (interp < -32768) interp = -32768;
+
+				int dstIdx = (outFrames * channels + ch) * 2;
+				dstBytes[dstIdx] = (byte) (interp & 0xFF);
+				dstBytes[dstIdx + 1] = (byte) ((interp >>> 8) & 0xFF);
+			}
+			outFrames++;
+			phase += rate;
+		}
+
+		// Save last sample of current frame for seamless boundary continuity into next MP3 frame
+		int lastBase = (srcFrames - 1) * channels;
+		for (int ch = 0; ch < channels; ch++) {
+			int idx = (lastBase + ch) * 2;
+			prevFrameTail[ch] = (short) ((srcBytes[idx + 1] << 8) | (srcBytes[idx] & 0xFF));
+		}
+		phaseInOut[0] = Math.max(0.0, phase - srcFrames);
+		return outFrames;
 	}
 
 	/**

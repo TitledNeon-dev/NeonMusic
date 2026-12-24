@@ -132,6 +132,38 @@ public class NeonMusicConfig {
 		}
 	}
 
+	public enum SpeedMode {
+		NORMAL("Обычная (1.0x)", 1.00f, "normal"),
+		SLOWED("Slowed (0.82x)", 0.82f, "slowed"),
+		CHILL("Chill (0.90x)", 0.90f, "chill"),
+		SPED_UP("Sped Up (1.15x)", 1.15f, "spedup"),
+		NIGHTCORE("Nightcore (1.25x)", 1.25f, "nightcore");
+
+		private final String label;
+		private final float rate;
+		private final String cmdKey;
+		SpeedMode(String label, float rate, String cmdKey) {
+			this.label = label;
+			this.rate = rate;
+			this.cmdKey = cmdKey;
+		}
+		public String label() { return label; }
+		public float rate() { return rate; }
+		public String cmdKey() { return cmdKey; }
+		public SpeedMode next() {
+			SpeedMode[] vals = values();
+			return vals[(ordinal() + 1) % vals.length];
+		}
+		public static SpeedMode byKey(String key) {
+			if (key == null || key.isBlank()) return NORMAL;
+			String k = key.trim().toLowerCase(java.util.Locale.ROOT);
+			for (SpeedMode m : values()) {
+				if (m.cmdKey.equals(k) || m.name().equalsIgnoreCase(k)) return m;
+			}
+			return NORMAL;
+		}
+	}
+
 	// Auth
 	public String yandexToken = "";
 	public boolean showLoginPromptOnFirstJoin = true;
@@ -140,6 +172,7 @@ public class NeonMusicConfig {
 	public float volume = 0.65f;
 	public float bassBoost = 0.0f;
 	public EqPreset eqPreset = EqPreset.FLAT;
+	public SpeedMode speedMode = SpeedMode.NORMAL;
 	public boolean duckMinecraftMusic = true;
 	public boolean notifyOnTrackChange = false;
 	public boolean pauseOnGamePause = false;
@@ -164,6 +197,7 @@ public class NeonMusicConfig {
 	public boolean hudWinterFrostOverlay = true;
 	public boolean hudHideOnDebugF3 = true;
 	public boolean hudHighContrast = false;
+	public boolean hudBeatVignette = false;
 
 	// 3D Volumetric World Lyrics
 	public boolean lyrics3dEnabled = true;
@@ -274,6 +308,7 @@ public class NeonMusicConfig {
 		if (lyrics3dColorTheme == null) lyrics3dColorTheme = LyricColorTheme.ALBUM;
 		if (lyrics3dDefaultPhysics == null) lyrics3dDefaultPhysics = DefaultPhysics.KINETIC_POP;
 		if (eqPreset == null) eqPreset = EqPreset.FLAT;
+		if (speedMode == null) speedMode = SpeedMode.NORMAL;
 		if (recentSearches == null) recentSearches = new ArrayList<>();
 		if (perTrackOffsets == null) perTrackOffsets = new HashMap<>();
 		while (recentSearches.size() > 8) recentSearches.remove(recentSearches.size() - 1);
@@ -333,6 +368,7 @@ public class NeonMusicConfig {
 		hudWinterFrostOverlay = true;
 		hudHideOnDebugF3 = true;
 		hudHighContrast = false;
+		hudBeatVignette = false;
 	}
 
 	public Path getConfigDir() {
@@ -438,6 +474,7 @@ public class NeonMusicConfig {
 		volume = 0.65f;
 		bassBoost = 0.0f;
 		eqPreset = EqPreset.FLAT;
+		speedMode = SpeedMode.NORMAL;
 		duckMinecraftMusic = true;
 		notifyOnTrackChange = false;
 		pauseOnGamePause = false;
@@ -479,6 +516,7 @@ public class NeonMusicConfig {
 			this.hudWinterFrostOverlay = in.hudWinterFrostOverlay;
 			this.hudHideOnDebugF3 = in.hudHideOnDebugF3;
 			this.hudHighContrast = in.hudHighContrast;
+			this.hudBeatVignette = in.hudBeatVignette;
 			this.lyrics3dEnabled = in.lyrics3dEnabled;
 			this.lyrics3dMode = in.lyrics3dMode;
 			this.lyrics3dFont = in.lyrics3dFont;
@@ -504,6 +542,7 @@ public class NeonMusicConfig {
 			this.lyrics3dAdaptiveLod = in.lyrics3dAdaptiveLod;
 			this.bassBoost = in.bassBoost;
 			this.eqPreset = in.eqPreset;
+			if (in.speedMode != null) this.speedMode = in.speedMode;
 			this.world3dSpectrumRing = in.world3dSpectrumRing;
 			this.overheadEnabled = in.overheadEnabled;
 			this.overheadShowSelf = in.overheadShowSelf;

@@ -499,4 +499,38 @@ class NeonMusicCoreTests {
 			ctrl.shutdown();
 		}
 	}
+
+	@Test
+	void resamplesPcmCleanlyForSlowedAndNightcoreSpeeds() {
+		int frames = 1152;
+		int channels = 2;
+		byte[] src = new byte[frames * channels * 2];
+		for (int i = 0; i < frames; i++) {
+			short v = (short) (Math.sin(2.0 * Math.PI * 440.0 * i / 44100.0) * 18000.0);
+			for (int ch = 0; ch < channels; ch++) {
+				int idx = (i * channels + ch) * 2;
+				src[idx] = (byte) (v & 0xFF);
+				src[idx + 1] = (byte) ((v >>> 8) & 0xFF);
+			}
+		}
+
+		// Slowed (0.82x) produces MORE output frames (~1405)
+		double[] slowPhase = {0.0};
+		short[] slowTail = new short[2];
+		byte[] slowDst = new byte[2000 * channels * 2];
+		int slowOut = Mp3AudioEngine.resamplePcm16(src, frames, channels, 0.82, slowPhase, slowTail, slowDst);
+		assertTrue(slowOut >= 1400 && slowOut <= 1410, "Expected ~1405 slowed frames, got " + slowOut);
+
+		// Nightcore (1.25x) produces FEWER output frames (~922)
+		double[] fastPhase = {0.0};
+		short[] fastTail = new short[2];
+		byte[] fastDst = new byte[2000 * channels * 2];
+		int fastOut = Mp3AudioEngine.resamplePcm16(src, frames, channels, 1.25, fastPhase, fastTail, fastDst);
+		assertTrue(fastOut >= 918 && fastOut <= 926, "Expected ~922 nightcore frames, got " + fastOut);
+
+		// Verify all 5 SpeedMode enum presets & lookup keys
+		assertEquals(5, NeonMusicConfig.SpeedMode.values().length);
+		assertEquals(NeonMusicConfig.SpeedMode.NIGHTCORE, NeonMusicConfig.SpeedMode.byKey("nightcore"));
+		assertEquals(NeonMusicConfig.SpeedMode.SLOWED, NeonMusicConfig.SpeedMode.byKey("slowed"));
+	}
 }

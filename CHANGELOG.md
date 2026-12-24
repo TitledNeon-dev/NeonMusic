@@ -2,6 +2,12 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.2] — Slowed / Nightcore Tape-Speed DSP & Beat-Reactive Screen Vignette
+- **Real-Time Speed & Pitch DSP (`Mp3AudioEngine.resamplePcm16`)**: switch any Yandex Music track instantaneously between **Обычная (1.0x)**, **Slowed (0.82x)**, **Chill (0.90x)**, **Sped Up (1.15x)**, and **Nightcore (1.25x)** via `H` → `Аудио` or `/nm speed [normal|slowed|chill|spedup|nightcore]`.
+- **Rate-Locked LRC & 3D Lyrics Sync**: hardware audio clock re-anchors smoothly whenever speed changes mid-track so 3D world lyrics and karaoke stay locked to vocals even in Slowed or Nightcore mode!
+- **Beat-Reactive Screen Edge Vignette (`hudBeatVignette`)**: optional album-colored subtle pulse along screen edges on heavy bass drops (`H` → `HUD`).
+- Expanded automated test suite to **24 JUnit tests**.
+
 ## [v1.3.1] — LAN & Multiplayer Sync Overhaul (Per-Player Topics + Multi-Interface Multicast)
 - **Fixed LAN Host vs Guest sync mismatch (`MusicPresenceManager` + `MqttPresenceClient`)**: previously, the host of an Open-to-LAN world hashed `lan:<worldName>` while joining players hashed `srv:<ip:port>`, isolating them in different MQTT rooms and dropping LAN UDP packets! Replaced room-hash matching with **dynamic per-player MQTT subscriptions (`neonmusic/v1/p/<player>`)** for players actually present in your Minecraft world + **topic-free multi-interface LAN UDP Multicast** (`IP_MULTICAST_LOOP` across every UP adapter — works even between two Minecraft clients on the same PC, across Wi-Fi/LAN/Radmin, and on any online server regardless of proxy/domain alias!).
 - **Instant Arrival Sync & Fastest Broker First**: prioritized `broker.hivemq.com:1883` (~550ms) ahead of `test.mosquitto.org` and `broker.emqx.io` TLS, and added immediate burst publishing when MQTT connects or when a new player enters your world.

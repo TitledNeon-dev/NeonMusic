@@ -107,6 +107,7 @@ public class MusicPlayerController {
 		this.audio.setVolume(config.volume);
 		this.audio.setBassBoost(config.bassBoost);
 		applyEqPreset(config.eqPreset);
+		applySpeedMode(config.speedMode);
 		this.history = new ListeningHistoryStore(config.getConfigDir());
 		this.executor = Executors.newCachedThreadPool(r -> {
 			Thread t = new Thread(r, "NeonMusic-Worker");
@@ -641,6 +642,12 @@ public class MusicPlayerController {
 		NeonMusicConfig.EqPreset p = preset != null ? preset : NeonMusicConfig.EqPreset.FLAT;
 		config.eqPreset = p;
 		audio.setEqGains(p.lowGain(), p.midGain(), p.highGain());
+	}
+
+	public void applySpeedMode(NeonMusicConfig.SpeedMode mode) {
+		NeonMusicConfig.SpeedMode m = mode != null ? mode : NeonMusicConfig.SpeedMode.NORMAL;
+		config.speedMode = m;
+		audio.setPlaybackRate(m.rate());
 	}
 
 	public synchronized void playNextInQueue(TrackInfo track) {
