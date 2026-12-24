@@ -337,6 +337,19 @@ public class HudEditorScreen extends Screen {
 		audioItems.add(new ToggleSpec("Скорость / Nightcore", "Реальный DSP-ресемплинг: Slowed (0.82x), Chill, Sped Up, Nightcore (1.25x)", () -> c.speedMode.label(),
 			() -> c.speedMode != NeonMusicConfig.SpeedMode.NORMAL,
 			() -> controller.applySpeedMode(c.speedMode.next())));
+		audioItems.add(new ToggleSpec("Реверберация (Reverb)", "Студийный объёмный стерео-реверб: Комната, Концертный зал, Космос", () -> c.reverbPreset.label(),
+			() -> c.reverbPreset != NeonMusicConfig.ReverbPreset.OFF,
+			() -> controller.applyReverbPreset(c.reverbPreset.next())));
+		audioItems.add(new ToggleSpec("8D-звук (вокруг головы)", "Плавное 360° вращение музыки вокруг наушников (8D Audio)", () -> c.audio8dMode ? "ВКЛ" : "ВЫКЛ",
+			() -> c.audio8dMode,
+			() -> controller.setSpatial8d(!c.audio8dMode)));
+		audioItems.add(new ToggleSpec("Комбо Slowed + Reverb", "В 1 клик включает атмосферу Slowed (0.82x) + Reverb «Космос» (/nm sr)",
+			() -> (c.speedMode == NeonMusicConfig.SpeedMode.SLOWED && c.reverbPreset == NeonMusicConfig.ReverbPreset.SPACE) ? "ВКЛ" : "Включить",
+			() -> c.speedMode == NeonMusicConfig.SpeedMode.SLOWED && c.reverbPreset == NeonMusicConfig.ReverbPreset.SPACE,
+			() -> {
+				boolean on = controller.toggleSlowedReverbCombo();
+				hudRenderer.showToast(on ? "Включён вайб: Slowed + Reverb!" : "Slowed + Reverb выключен", 2200L);
+			}));
 		audioItems.add(new ToggleSpec("Авто-выравнивание (AGC)", "Подтягивает тихие треки и мягко сглаживает слишком громкие в реальном времени",
 			() -> c.audioAutoNormalize ? "ВКЛ" : "ВЫКЛ",
 			() -> c.audioAutoNormalize,
@@ -797,6 +810,8 @@ public class HudEditorScreen extends Screen {
 							controller.setBassBoost(controller.config().bassBoost);
 							controller.applyEqPreset(controller.config().eqPreset);
 							controller.applySpeedMode(controller.config().speedMode);
+							controller.applyReverbPreset(controller.config().reverbPreset);
+							controller.setSpatial8d(controller.config().audio8dMode);
 							controller.setAutoNormalize(controller.config().audioAutoNormalize);
 							controller.config().save();
 							hudRenderer.showToast("Все настройки сброшены (аккаунт сохранён)", 2600L);

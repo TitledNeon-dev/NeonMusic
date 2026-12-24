@@ -164,6 +164,41 @@ public class NeonMusicConfig {
 		}
 	}
 
+	public enum ReverbPreset {
+		OFF("Выкл", 0.0f, 0.0f, 0.26f, "off"),
+		ROOM("Комната", 0.18f, 0.56f, 0.30f, "room"),
+		HALL("Концерт", 0.30f, 0.74f, 0.26f, "hall"),
+		SPACE("Космос (S+R)", 0.42f, 0.83f, 0.22f, "space");
+
+		private final String label;
+		private final float wetMix, feedback, damping;
+		private final String cmdKey;
+		ReverbPreset(String label, float wetMix, float feedback, float damping, String cmdKey) {
+			this.label = label;
+			this.wetMix = wetMix;
+			this.feedback = feedback;
+			this.damping = damping;
+			this.cmdKey = cmdKey;
+		}
+		public String label() { return label; }
+		public float wetMix() { return wetMix; }
+		public float feedback() { return feedback; }
+		public float damping() { return damping; }
+		public String cmdKey() { return cmdKey; }
+		public ReverbPreset next() {
+			ReverbPreset[] vals = values();
+			return vals[(ordinal() + 1) % vals.length];
+		}
+		public static ReverbPreset byKey(String key) {
+			if (key == null || key.isBlank()) return OFF;
+			String k = key.trim().toLowerCase(java.util.Locale.ROOT);
+			for (ReverbPreset p : values()) {
+				if (p.cmdKey.equals(k) || p.name().equalsIgnoreCase(k)) return p;
+			}
+			return OFF;
+		}
+	}
+
 	// Auth
 	public String yandexToken = "";
 	public boolean showLoginPromptOnFirstJoin = true;
@@ -173,6 +208,8 @@ public class NeonMusicConfig {
 	public float bassBoost = 0.0f;
 	public EqPreset eqPreset = EqPreset.FLAT;
 	public SpeedMode speedMode = SpeedMode.NORMAL;
+	public ReverbPreset reverbPreset = ReverbPreset.OFF;
+	public boolean audio8dMode = false;
 	public boolean audioAutoNormalize = false;
 	public boolean duckMinecraftMusic = true;
 	public boolean notifyOnTrackChange = false;
@@ -312,6 +349,7 @@ public class NeonMusicConfig {
 		if (lyrics3dDefaultPhysics == null) lyrics3dDefaultPhysics = DefaultPhysics.KINETIC_POP;
 		if (eqPreset == null) eqPreset = EqPreset.FLAT;
 		if (speedMode == null) speedMode = SpeedMode.NORMAL;
+		if (reverbPreset == null) reverbPreset = ReverbPreset.OFF;
 		if (recentSearches == null) recentSearches = new ArrayList<>();
 		if (perTrackOffsets == null) perTrackOffsets = new HashMap<>();
 		while (recentSearches.size() > 8) recentSearches.remove(recentSearches.size() - 1);
@@ -479,6 +517,8 @@ public class NeonMusicConfig {
 		bassBoost = 0.0f;
 		eqPreset = EqPreset.FLAT;
 		speedMode = SpeedMode.NORMAL;
+		reverbPreset = ReverbPreset.OFF;
+		audio8dMode = false;
 		audioAutoNormalize = false;
 		duckMinecraftMusic = true;
 		notifyOnTrackChange = false;
@@ -548,6 +588,8 @@ public class NeonMusicConfig {
 			this.bassBoost = in.bassBoost;
 			this.eqPreset = in.eqPreset;
 			if (in.speedMode != null) this.speedMode = in.speedMode;
+			if (in.reverbPreset != null) this.reverbPreset = in.reverbPreset;
+			this.audio8dMode = in.audio8dMode;
 			this.audioAutoNormalize = in.audioAutoNormalize;
 			this.world3dSpectrumRing = in.world3dSpectrumRing;
 			this.overheadEnabled = in.overheadEnabled;

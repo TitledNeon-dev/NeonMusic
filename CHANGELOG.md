@@ -2,6 +2,12 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.5] — Studio Stereo Reverb, 8D Orbit Audio & 1-Click Slowed+Reverb
+- **Stereo Schroeder-Damped Reverb DSP (`Mp3AudioEngine.StereoReverbDsp`)**: zero-GC 4-comb stereo-decorrelated reverb + allpass diffuser with 4 studio presets (**Выкл**, **Комната**, **Концерт**, **Космос (S+R)**) via `H` → `Аудио` or `/nm reverb [off|room|hall|space]`.
+- **8D Surround Orbit Audio (`audio8dMode`)**: smooth constant-power 360° headphone rotation with depth modulation (`H` → `Аудио` or `/nm 8d`).
+- **1-Click «Slowed + Reverb» Vibe Combo**: toggle Slowed (`0.82x`) + Space Reverb together instantly via `H` → `Аудио` → `Комбо Slowed + Reverb` or `/nm slowedreverb` (`/nm sr`), with live `8D • ` and `Rev • ` HUD badges.
+- Expanded automated test suite to **29 JUnit tests**.
+
 ## [v1.3.4] — Real-Time RMS Auto-Gain (AGC), A–B Chorus Loop & 1-Click Friend Sync
 - **Real-Time RMS Auto-Volume Normalizer (`Mp3AudioEngine.computeNextAgcGain`)**: smooth automatic loudness leveling (`0.55x–1.65x`, fast attack / gentle release, silence noise-floor protection + `tanh` headroom limiter) so quiet acoustic songs and loud phonk tracks stay at a comfortable consistent volume (`H` → `Аудио` or `/nm normalize` / `/nm agc`).
 - **A–B Chorus / Segment Loop**: loop any favorite chorus or guitar solo seamlessly with `/nm loop` (smart 1-command A → B → Off cycle), `/nm loop a|b|clear`, or the new **Петля припева (A–B)** buttons in `H` → `Аудио`. Displays luminous cyan A–B markers directly on the Hub seekbar and an `A–B • ` badge in the HUD! Automatically clears on track change.

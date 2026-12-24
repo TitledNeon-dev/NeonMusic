@@ -304,6 +304,26 @@ public class NeonMusicClient implements ClientModInitializer {
 				return 1;
 			}))
 			.then(buildSpeedCommandNode())
+			.then(buildReverbCommandNode())
+			.then(ClientCommands.literal("8d").executes(ctx -> {
+				boolean next = !config.audio8dMode;
+				controller.setSpatial8d(next);
+				config.save();
+				hudRenderer.showToast("8D-звук вокруг головы: " + (next ? "ВКЛ" : "ВЫКЛ"), 2200L);
+				return 1;
+			}))
+			.then(ClientCommands.literal("slowedreverb").executes(ctx -> {
+				boolean on = controller.toggleSlowedReverbCombo();
+				config.save();
+				hudRenderer.showToast(on ? "Включён вайб: Slowed (0.82x) + Reverb!" : "Slowed + Reverb выключен", 2400L);
+				return 1;
+			}))
+			.then(ClientCommands.literal("sr").executes(ctx -> {
+				boolean on = controller.toggleSlowedReverbCombo();
+				config.save();
+				hudRenderer.showToast(on ? "Включён вайб: Slowed (0.82x) + Reverb!" : "Slowed + Reverb выключен", 2400L);
+				return 1;
+			}))
 			.then(ClientCommands.literal("normalize").executes(ctx -> {
 				boolean next = !config.audioAutoNormalize;
 				controller.setAutoNormalize(next);
@@ -461,6 +481,25 @@ public class NeonMusicClient implements ClientModInitializer {
 				hudRenderer.showToast("Петля A–B отключена", 1800L);
 				return 1;
 			}));
+	}
+
+	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildReverbCommandNode() {
+		var node = ClientCommands.literal("reverb").executes(ctx -> {
+			NeonMusicConfig.ReverbPreset next = config.reverbPreset.next();
+			controller.applyReverbPreset(next);
+			config.save();
+			hudRenderer.showToast("Реверберация: " + next.label(), 2200L);
+			return 1;
+		});
+		for (NeonMusicConfig.ReverbPreset p : NeonMusicConfig.ReverbPreset.values()) {
+			node.then(ClientCommands.literal(p.cmdKey()).executes(ctx -> {
+				controller.applyReverbPreset(p);
+				config.save();
+				hudRenderer.showToast("Реверберация: " + p.label(), 2200L);
+				return 1;
+			}));
+		}
+		return node;
 	}
 
 	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildSpeedCommandNode() {

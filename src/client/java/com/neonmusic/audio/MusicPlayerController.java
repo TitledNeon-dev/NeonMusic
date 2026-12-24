@@ -111,6 +111,8 @@ public class MusicPlayerController {
 		this.audio.setBassBoost(config.bassBoost);
 		applyEqPreset(config.eqPreset);
 		applySpeedMode(config.speedMode);
+		applyReverbPreset(config.reverbPreset);
+		setSpatial8d(config.audio8dMode);
 		this.audio.setAutoNormalize(config.audioAutoNormalize);
 		this.history = new ListeningHistoryStore(config.getConfigDir());
 		this.executor = Executors.newCachedThreadPool(r -> {
@@ -684,6 +686,31 @@ public class MusicPlayerController {
 		NeonMusicConfig.SpeedMode m = mode != null ? mode : NeonMusicConfig.SpeedMode.NORMAL;
 		config.speedMode = m;
 		audio.setPlaybackRate(m.rate());
+	}
+
+	public void applyReverbPreset(NeonMusicConfig.ReverbPreset preset) {
+		NeonMusicConfig.ReverbPreset p = preset != null ? preset : NeonMusicConfig.ReverbPreset.OFF;
+		config.reverbPreset = p;
+		audio.setReverb(p.wetMix(), p.feedback(), p.damping());
+	}
+
+	public void setSpatial8d(boolean enabled) {
+		config.audio8dMode = enabled;
+		audio.setSpatial8d(enabled);
+	}
+
+	public boolean toggleSlowedReverbCombo() {
+		boolean alreadyOn = config.speedMode == NeonMusicConfig.SpeedMode.SLOWED
+			&& config.reverbPreset == NeonMusicConfig.ReverbPreset.SPACE;
+		if (alreadyOn) {
+			applySpeedMode(NeonMusicConfig.SpeedMode.NORMAL);
+			applyReverbPreset(NeonMusicConfig.ReverbPreset.OFF);
+			return false;
+		} else {
+			applySpeedMode(NeonMusicConfig.SpeedMode.SLOWED);
+			applyReverbPreset(NeonMusicConfig.ReverbPreset.SPACE);
+			return true;
+		}
 	}
 
 	public void setAutoNormalize(boolean enabled) {

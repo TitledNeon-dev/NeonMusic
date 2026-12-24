@@ -46,6 +46,10 @@ public class Mp3AudioEngine {
 	private volatile float eqMidGain = 1.0f;
 	private volatile float eqHighGain = 1.0f;
 	private volatile float playbackRate = 1.0f; // 0.75 .. 1.35 (Slowed / Nightcore tape pitch+speed!)
+	private volatile float reverbWet = 0.0f;
+	private volatile float reverbFeedback = 0.0f;
+	private volatile float reverbDamping = 0.26f;
+	private volatile boolean spatial8dEnabled = false;
 	private volatile boolean autoNormalize = false; // Real-time RMS Auto-Gain Control (AGC)
 	private volatile float agcGain = 1.0f;
 	private volatile long loopStartMs = -1L;
@@ -128,6 +132,24 @@ public class Mp3AudioEngine {
 
 	public float getPlaybackRate() {
 		return playbackRate;
+	}
+
+	public void setReverb(float wet, float feedback, float damping) {
+		this.reverbWet = Math.max(0.0f, Math.min(0.65f, Float.isNaN(wet) ? 0.0f : wet));
+		this.reverbFeedback = Math.max(0.0f, Math.min(0.86f, Float.isNaN(feedback) ? 0.0f : feedback));
+		this.reverbDamping = Math.max(0.05f, Math.min(0.65f, Float.isNaN(damping) ? 0.26f : damping));
+	}
+
+	public boolean isReverbActive() {
+		return reverbWet > 0.005f;
+	}
+
+	public void setSpatial8d(boolean enabled) {
+		this.spatial8dEnabled = enabled;
+	}
+
+	public boolean isSpatial8dEnabled() {
+		return spatial8dEnabled;
 	}
 
 	public void setAutoNormalize(boolean enabled) {
@@ -435,9 +457,13 @@ public class Mp3AudioEngine {
 					short[] prevFrameTail = new short[2];
 					float[] smoothBands = new float[BAND_COUNT];
 					float prevBassEnergy = 0.0f;
-					// 3-band crossover DSP states (L/R) for Bass Boost + 6 EQ Presets!
+					// 3-band crossover DSP states (L/R) for Bass Boost + 6 EQ Presets + Reverb + 8D Orbit!
 					float lpL = 0.0f, lpR = 0.0f;
 					float hpL = 0.0f, hpR = 0.0f;
+					StereoReverbDsp reverbDsp = null;
+					double orbit8dPhase = 0.0;
+					float[] pan8dLR = new float[2];
+					float[] revOutLR = new float[2];
 					// Smooth fade-in after start/seek/resume to prevent speaker pop/click
 					float fadeEnv = 0.0f;
 
@@ -559,59 +585,108 @@ public class Mp3AudioEngine {
 						float highG = eqHighGain;
 						boolean eqActive = (Math.abs(lowG - 1.0f) > 0.01f || Math.abs(midG - 1.0f) > 0.01f || Math.abs(highG - 1.0f) > 0.01f);
 						float agcScale = autoNormalize ? agcGain : 1.0f;
+						float revWetNow = reverbWet;
+						float revFbNow = reverbFeedback;
+						float revDampNow = reverbDamping;
+						boolean revActive = revWetNow > 0.005f;
+						boolean mode8dNow = spatial8dEnabled;
+						if (revActive && (reverbDsp == null || reverbDsp.sampleRate != sampleRate)) {
+							reverbDsp = new StereoReverbDsp(sampleRate);
+						} else if (!revActive && reverbDsp != null) {
+							reverbDsp.clear();
+						}
+						double orbit8dStep = (2.0 * Math.PI * 0.14) / Math.max(8000, sampleRate);
 						float lpAlpha = Math.min(0.22f, (float) (2.0 * Math.PI * 210.0 / Math.max(8000, sampleRate)));
 						float hpAlpha = Math.min(0.65f, (float) (2.0 * Math.PI * 3100.0 / Math.max(8000, sampleRate)));
 
 						double sumSq = 0.0;
 						int frameSamples = sampleCount / Math.max(1, channels);
 						for (int f = 0; f < frameSamples; f++) {
-							float monoVal = 0.0f;
 							if (rampingDownToPause) {
 								fadeEnv = Math.max(0.0f, fadeEnv - 0.0028f);
 							} else {
 								fadeEnv = Math.min(1.0f, fadeEnv + 0.0022f);
 							}
-							for (int ch = 0; ch < channels; ch++) {
-								int idx = f * channels + ch;
-								gain += gainStep;
 
-								int lo = rawPcm[idx * 2] & 0xFF;
-								int hi = rawPcm[idx * 2 + 1];
-								short sample = (short) ((hi << 8) | lo);
-								float rawNorm = sample / 32768.0f;
-								monoVal += rawNorm;
-								sumSq += rawNorm * rawNorm;
-
-								// Real 3-band Low/Mid/High EQ + Bass Boost + RMS AGC + soft tanh headroom limiter
-								float outNorm = rawNorm;
-								if (eqActive) {
-									float lowBand, highBand;
-									if (ch == 0) {
-										lpL += lpAlpha * (rawNorm - lpL);
-										hpL += hpAlpha * (rawNorm - hpL);
-										lowBand = lpL;
-										highBand = rawNorm - hpL;
-									} else {
-										lpR += lpAlpha * (rawNorm - lpR);
-										hpR += hpAlpha * (rawNorm - hpR);
-										lowBand = lpR;
-										highBand = rawNorm - hpR;
-									}
-									float midBand = rawNorm - lowBand - highBand;
-									outNorm = lowBand * lowG + midBand * midG + highBand * highG;
-								}
-								outNorm *= agcScale;
-								if ((eqActive || agcScale > 1.01f) && (outNorm > 0.85f || outNorm < -0.85f)) {
-									outNorm = (float) Math.tanh(outNorm);
-								}
-
-								int scaled = Math.round(outNorm * 32767.0f * gain * fadeEnv);
-								if (scaled > 32767) scaled = 32767;
-								else if (scaled < -32768) scaled = -32768;
-								pcmBytes[idx * 2] = (byte) (scaled & 0xFF);
-								pcmBytes[idx * 2 + 1] = (byte) ((scaled >>> 8) & 0xFF);
+							int idxL = f * channels;
+							int loL = rawPcm[idxL * 2] & 0xFF;
+							int hiL = rawPcm[idxL * 2 + 1];
+							float rawL = ((short) ((hiL << 8) | loL)) / 32768.0f;
+							float rawR;
+							if (channels >= 2) {
+								int idxR = idxL + 1;
+								int loR = rawPcm[idxR * 2] & 0xFF;
+								int hiR = rawPcm[idxR * 2 + 1];
+								rawR = ((short) ((hiR << 8) | loR)) / 32768.0f;
+								sumSq += rawL * rawL + rawR * rawR;
+							} else {
+								rawR = rawL;
+								sumSq += rawL * rawL;
 							}
-							monoRing[monoRingIdx] = monoVal / Math.max(1, channels);
+
+							// Real 3-band Low/Mid/High EQ + Bass Boost
+							float outL = rawL;
+							float outR = rawR;
+							if (eqActive) {
+								lpL += lpAlpha * (rawL - lpL);
+								hpL += hpAlpha * (rawL - hpL);
+								float lowL = lpL;
+								float highL = rawL - hpL;
+								outL = lowL * lowG + (rawL - lowL - highL) * midG + highL * highG;
+
+								lpR += lpAlpha * (rawR - lpR);
+								hpR += hpAlpha * (rawR - hpR);
+								float lowR = lpR;
+								float highR = rawR - hpR;
+								outR = lowR * lowG + (rawR - lowR - highR) * midG + highR * highG;
+							}
+
+							// RMS Auto-Gain Control (AGC)
+							outL *= agcScale;
+							outR *= agcScale;
+
+							// 8D Spatial Orbit Audio (smooth 360° headphone rotation)
+							if (mode8dNow && channels >= 2) {
+								compute8dChannelGains(orbit8dPhase, pan8dLR);
+								orbit8dPhase += orbit8dStep;
+								if (orbit8dPhase >= Math.PI * 2.0) orbit8dPhase -= Math.PI * 2.0;
+								float mid = (outL + outR) * 0.5f;
+								float side = (outL - outR) * 0.25f;
+								outL = (mid + side) * pan8dLR[0] * 1.28f;
+								outR = (mid - side) * pan8dLR[1] * 1.28f;
+							}
+
+							// Lush Damped Stereo Schroeder Reverb (Slowed + Reverb / Concert Hall)
+							if (revActive && reverbDsp != null) {
+								reverbDsp.processStereo(outL, outR, revWetNow, revFbNow, revDampNow, revOutLR);
+								outL = revOutLR[0];
+								outR = revOutLR[1];
+							}
+
+							// Soft tanh headroom limiter protects speakers from clipping on heavy EQ/AGC/Reverb
+							if (eqActive || agcScale > 1.01f || revActive || mode8dNow) {
+								if (outL > 0.85f || outL < -0.85f) outL = (float) Math.tanh(outL);
+								if (outR > 0.85f || outR < -0.85f) outR = (float) Math.tanh(outR);
+							}
+
+							gain += gainStep;
+							int scaledL = Math.round(outL * 32767.0f * gain * fadeEnv);
+							if (scaledL > 32767) scaledL = 32767;
+							else if (scaledL < -32768) scaledL = -32768;
+							pcmBytes[idxL * 2] = (byte) (scaledL & 0xFF);
+							pcmBytes[idxL * 2 + 1] = (byte) ((scaledL >>> 8) & 0xFF);
+
+							if (channels >= 2) {
+								gain += gainStep;
+								int idxR = idxL + 1;
+								int scaledR = Math.round(outR * 32767.0f * gain * fadeEnv);
+								if (scaledR > 32767) scaledR = 32767;
+								else if (scaledR < -32768) scaledR = -32768;
+								pcmBytes[idxR * 2] = (byte) (scaledR & 0xFF);
+								pcmBytes[idxR * 2 + 1] = (byte) ((scaledR >>> 8) & 0xFF);
+							}
+
+							monoRing[monoRingIdx] = channels >= 2 ? (rawL + rawR) * 0.5f : rawL;
 							monoRingIdx = (monoRingIdx + 1) & 511;
 						}
 						currentGain = target;
@@ -725,6 +800,105 @@ public class Mp3AudioEngine {
 			if (activeLine == line) {
 				activeLine = null;
 			}
+		}
+	}
+
+	/**
+	 * Smooth constant-power 8D stereo orbit gains (rotates sound gently around headphones with depth swell).
+	 */
+	public static void compute8dChannelGains(double phaseRad, float[] outLR) {
+		double pan = 0.5 + 0.44 * Math.sin(phaseRad);
+		double depth = 0.90 + 0.10 * Math.cos(phaseRad);
+		outLR[0] = (float) (Math.cos(pan * Math.PI * 0.5) * depth);
+		outLR[1] = (float) (Math.sin(pan * Math.PI * 0.5) * depth);
+	}
+
+	/**
+	 * Zero-GC stereo 4-comb low-pass-damped Schroeder reverb + allpass diffuser for lush Room, Hall & Slowed+Reverb!
+	 */
+	public static final class StereoReverbDsp {
+		final int sampleRate;
+		private final float[][] combBufL = new float[4][];
+		private final float[][] combBufR = new float[4][];
+		private final int[] combIdxL = new int[4];
+		private final int[] combIdxR = new int[4];
+		private final float[] combLpL = new float[4];
+		private final float[] combLpR = new float[4];
+		private final float[] apBufL;
+		private final float[] apBufR;
+		private int apIdxL = 0, apIdxR = 0;
+
+		private static final int[] BASE_L = {1307, 1559, 1789, 2027};
+		private static final int[] BASE_R = {1361, 1609, 1847, 2089};
+
+		public StereoReverbDsp(int sampleRate) {
+			this.sampleRate = Math.max(8000, sampleRate);
+			double scale = this.sampleRate / 44100.0;
+			for (int i = 0; i < 4; i++) {
+				combBufL[i] = new float[Math.max(64, (int) Math.round(BASE_L[i] * scale))];
+				combBufR[i] = new float[Math.max(64, (int) Math.round(BASE_R[i] * scale))];
+			}
+			apBufL = new float[Math.max(32, (int) Math.round(347 * scale))];
+			apBufR = new float[Math.max(32, (int) Math.round(389 * scale))];
+		}
+
+		public void clear() {
+			for (int i = 0; i < 4; i++) {
+				Arrays.fill(combBufL[i], 0.0f);
+				Arrays.fill(combBufR[i], 0.0f);
+				combLpL[i] = 0.0f;
+				combLpR[i] = 0.0f;
+				combIdxL[i] = 0;
+				combIdxR[i] = 0;
+			}
+			Arrays.fill(apBufL, 0.0f);
+			Arrays.fill(apBufR, 0.0f);
+			apIdxL = 0;
+			apIdxR = 0;
+		}
+
+		public void processStereo(float inL, float inR, float wet, float feedback, float damping, float[] outLR) {
+			float fb = Math.max(0.0f, Math.min(0.86f, feedback));
+			float damp = Math.max(0.05f, Math.min(0.65f, damping));
+			float dampInv = 1.0f - damp;
+			float w = Math.max(0.0f, Math.min(0.65f, wet));
+			float monoIn = (inL + inR) * 0.35f;
+
+			float sumL = 0.0f, sumR = 0.0f;
+			for (int i = 0; i < 4; i++) {
+				float[] bL = combBufL[i];
+				int iL = combIdxL[i];
+				float yL = bL[iL];
+				combLpL[i] = yL * dampInv + combLpL[i] * damp;
+				bL[iL] = monoIn + inL * 0.35f + combLpL[i] * fb;
+				combIdxL[i] = (iL + 1 < bL.length) ? (iL + 1) : 0;
+				sumL += yL;
+
+				float[] bR = combBufR[i];
+				int iR = combIdxR[i];
+				float yR = bR[iR];
+				combLpR[i] = yR * dampInv + combLpR[i] * damp;
+				bR[iR] = monoIn + inR * 0.35f + combLpR[i] * fb;
+				combIdxR[i] = (iR + 1 < bR.length) ? (iR + 1) : 0;
+				sumR += yR;
+			}
+
+			// 1-stage stereo allpass diffusion for velvety non-metallic reverb tail
+			float xL = sumL * 0.27f;
+			float bufOutL = apBufL[apIdxL];
+			float wetL = bufOutL - xL * 0.5f;
+			apBufL[apIdxL] = xL + bufOutL * 0.5f;
+			apIdxL = (apIdxL + 1 < apBufL.length) ? (apIdxL + 1) : 0;
+
+			float xR = sumR * 0.27f;
+			float bufOutR = apBufR[apIdxR];
+			float wetR = bufOutR - xR * 0.5f;
+			apBufR[apIdxR] = xR + bufOutR * 0.5f;
+			apIdxR = (apIdxR + 1 < apBufR.length) ? (apIdxR + 1) : 0;
+
+			float dry = 1.0f - w * 0.42f;
+			outLR[0] = inL * dry + wetL * w;
+			outLR[1] = inR * dry + wetR * w;
 		}
 	}
 

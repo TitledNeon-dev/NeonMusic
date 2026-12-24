@@ -629,4 +629,43 @@ class NeonMusicCoreTests {
 		assertEquals(-1L, engine.getLoopStartMs());
 		assertEquals(-1L, engine.getLoopEndMs());
 	}
+
+	@Test
+	void producesStableStereoReverbImpulseDecay() {
+		var dsp = new Mp3AudioEngine.StereoReverbDsp(44100);
+		float[] out = new float[2];
+		// Feed a clean unit impulse, then measure reverberation tail over 6000 samples (~136ms)
+		dsp.processStereo(0.9f, 0.9f, 0.42f, 0.83f, 0.22f, out);
+		double earlyEnergy = 0.0;
+		double lateEnergy = 0.0;
+		for (int i = 0; i < 16_000; i++) {
+			dsp.processStereo(0.0f, 0.0f, 0.42f, 0.83f, 0.22f, out);
+			assertFalse(Float.isNaN(out[0]) || Float.isNaN(out[1]), "Reverb must never produce NaN");
+			assertTrue(Math.abs(out[0]) < 1.5f && Math.abs(out[1]) < 1.5f, "Reverb must remain strictly bounded");
+			double e = out[0] * out[0] + out[1] * out[1];
+			if (i >= 1200 && i < 4000) earlyEnergy += e;
+			if (i >= 12_000) lateEnergy += e;
+		}
+		assertTrue(earlyEnergy > 0.01, "Reverb must produce audible reflections after delay tap, got " + earlyEnergy);
+		assertTrue(lateEnergy < earlyEnergy, "Reverb tail must decay smoothly over time");
+		assertEquals(4, NeonMusicConfig.ReverbPreset.values().length);
+		assertEquals(NeonMusicConfig.ReverbPreset.SPACE, NeonMusicConfig.ReverbPreset.byKey("space"));
+	}
+
+	@Test
+	void orbits8dStereoGainsWithConstantPower() {
+		float[] lr = new float[2];
+		Mp3AudioEngine.compute8dChannelGains(Math.PI * 0.5, lr); // Rightmost peak
+		assertTrue(lr[1] > lr[0] + 0.5f, "At +PI/2 right ear must lead left ear");
+
+		Mp3AudioEngine.compute8dChannelGains(-Math.PI * 0.5, lr); // Leftmost peak
+		assertTrue(lr[0] > lr[1] + 0.5f, "At -PI/2 left ear must lead right ear");
+
+		for (int i = 0; i < 16; i++) {
+			double ph = (i * 2.0 * Math.PI) / 16.0;
+			Mp3AudioEngine.compute8dChannelGains(ph, lr);
+			float power = lr[0] * lr[0] + lr[1] * lr[1];
+			assertTrue(power >= 0.62f && power <= 1.05f, "8D panner must preserve balanced power, got " + power);
+		}
+	}
 }
