@@ -180,6 +180,8 @@ public class HudEditorScreen extends Screen {
 			() -> c.hudHighContrast, () -> c.hudHighContrast = !c.hudHighContrast));
 		hudItems.add(new ToggleSpec("Пульс краёв экрана в бит", "Мягкое сияние по краям экрана в цвет обложки на сильном басе", () -> c.hudBeatVignette ? "ВКЛ" : "ВЫКЛ",
 			() -> c.hudBeatVignette, () -> c.hudBeatVignette = !c.hudBeatVignette));
+		hudItems.add(new ToggleSpec("Живой BPM в HUD", "Автоматически определять темп трека (например 128 BPM) в строке статуса", () -> c.hudShowBpm ? "ВКЛ" : "ВЫКЛ",
+			() -> c.hudShowBpm, () -> c.hudShowBpm = !c.hudShowBpm));
 
 		// === TAB 2: 3D LYRICS ===
 		if (customThemes != null) {
@@ -310,8 +312,12 @@ public class HudEditorScreen extends Screen {
 			() -> c.lyrics3dSpecialAnimations, () -> c.lyrics3dSpecialAnimations = !c.lyrics3dSpecialAnimations));
 		lyricItems.add(new ToggleSpec("Атмосфера (снег/искры)", "Личный снегопад на Let It Snow, искры на Rust и Nirvana", () -> c.lyrics3dAtmosphericEffects ? "ВКЛ" : "ВЫКЛ",
 			() -> c.lyrics3dAtmosphericEffects, () -> c.lyrics3dAtmosphericEffects = !c.lyrics3dAtmosphericEffects));
-		lyricItems.add(new ToggleSpec("3D-кольцо спектра", "Голографическое 32-полосное 3D-кольцо эквалайзера вокруг игрока", () -> c.world3dSpectrumRing ? "ВКЛ" : "ВЫКЛ",
+		lyricItems.add(new ToggleSpec("3D-визуализатор мира", "Объёмный Goertzel DFT спектр вокруг игрока (Кольцо, Корона, Сияние)", () -> c.world3dSpectrumRing ? "ВКЛ" : "ВЫКЛ",
 			() -> c.world3dSpectrumRing, () -> c.world3dSpectrumRing = !c.world3dSpectrumRing));
+		lyricItems.add(new ToggleSpec("Стиль 3D-визуализатора", "Кольцо с басовой волной, Неоновая корона или Северное сияние (/nm ring)", () -> c.world3dSpectrumStyle.label(),
+			() -> c.world3dSpectrumRing, () -> c.world3dSpectrumStyle = c.world3dSpectrumStyle.next()));
+		lyricItems.add(new SliderSpec("Размер 3D-визуализатора", "Радиус и высота 3D-визуализатора вокруг игрока", 0.60f, 1.80f,
+			() -> c.world3dSpectrumScale, v -> c.world3dSpectrumScale = v, v -> Math.round(v * 100) + "%"));
 		lyricItems.add(new ToggleSpec("Искры частиц", "Микровспышки частиц при появлении слов", () -> c.lyrics3dSparkles ? "ВКЛ" : "ВЫКЛ",
 			() -> c.lyrics3dSparkles, () -> c.lyrics3dSparkles = !c.lyrics3dSparkles));
 		lyricItems.add(new ToggleSpec("Пульсация в бит", "Лёгкий кач размера 3D-слов под реальный бас трека", () -> c.lyrics3dBeatPulse ? "ВКЛ" : "ВЫКЛ",

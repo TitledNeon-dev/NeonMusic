@@ -2,16 +2,17 @@
 
 A modern, Retina-antialiased **Yandex Music** client mod for **Minecraft 26.4 (Fabric)** featuring a deeply customizable HUD player, full in-game Yandex Music Hub, real-time 16-band Goertzel DFT audio spectrum + 3D holographic spectrum ring, 6 real DSP EQ presets, and **volumetric 3D world-space lyrics** with 23 hand-crafted track shows + an in-game **Custom 3D Track Theme Studio**.
 
-## Highlights (v1.3.4)
+## Highlights (v1.3.7)
 
 - **Multiplayer 3D Overhead Music Player & 1-Click «Listen Together» (`v1.3.0` – `v1.3.4`)**:
   - Players with NeonMusic on the same Minecraft server (vanilla, Paper, Fabric, proxy, or LAN — **no server mod needed!**) see a sleek frosted-glass **3D Yandex Music player hovering above each other's heads** with real album cover art, track title & artist, 60 FPS progress bar + duration, animated equalizer, and live synced lyric line!
   - Per-player dynamic MQTT 3.1.1 topics + multi-interface LAN UDP multicast (`IP_MULTICAST_LOOP`), strict privacy (zero tokens shared), F5 Third-Person self-view, friend-music join toasts, dedicated `H` → `Игроки` tab with 1-click **`Слушать друга`**, and **`/nm listen [player]`**!
-- **Real-Time Audio DSP Suite (`v1.3.2` – `v1.3.4`)**:
+- **Studio Audio DSP Suite & Live BPM (`v1.3.2` – `v1.3.7`)**:
   - **Slowed / Chill / Sped Up / Nightcore** real-time PCM tape-speed resampling (`0.82x` – `1.25x`) with rate-locked LRC & 3D lyrics sync (`/nm speed`).
-  - **RMS Auto-Gain Normalizer (AGC)** for consistent loudness across quiet and loud tracks (`/nm normalize`) + **A–B Chorus Loop** with cyan seekbar markers (`/nm loop`).
-  - **Personal Listening Analytics & «Топ-хиты»** (`v1.3.3`): lifetime play counts, listening time, #1 favorite artist, in-hub Top-Hits switcher + 1-click «Играть топ», and `/nm stats`.
-  - **Beat-Reactive Screen Edge Vignette** (`H` → `HUD`).
+  - **Studio Stereo Reverb (`Комната / Концерт / Космос`), 8D Orbit Audio & 1-Click Slowed+Reverb** (`/nm reverb`, `/nm 8d`, `/nm sr`).
+  - **RMS Auto-Gain Normalizer (AGC)** (`/nm normalize`), **A–B Chorus Loop** with cyan seekbar markers (`/nm loop`), and **Real-Time Live BPM Estimator** (`128 BPM`).
+  - **Personal Listening Analytics & «Топ-хиты»** (`/nm stats`), **Live Karaoke Calibration Toolbar (`-50 / 0 / +50мс`)**, **Lyric Quotes (`/nm quote`)**, and **Dynamic Minecraft World DJ (`/nm worldvibe`)**.
+  - **3D World Visualizer 2.0** (`/nm ring [ring|halo|aurora]`): expanding bass shockwave ring ripples, floating Neon Halo ribbon, and Northern-Lights Aurora curtains!
 
 - **Direct Yandex Music Integration**:
   - One-click **Yandex ID OAuth Device Flow** with a built-in localhost login portal (automatically linked in chat on first join) and automatic exponential-backoff reconnect.
@@ -44,20 +45,21 @@ A modern, Retina-antialiased **Yandex Music** client mod for **Minecraft 26.4 (F
 | `/nm dislike` | Dislike current track & train «Моя волна» immediately |
 | `/nm theme <cyber\|winter\|rust\|sakura\|luxury\|glitch\|clear>` | Assign or reset a custom 3D Studio theme on the current track |
 | `/nm preview <key>` | Preview any of the 23 built-in custom 3D track themes |
-| `/nm eq` / `/nm speed` / `/nm normalize` | Cycle 6 DSP EQ presets / Slowed-Nightcore speed / Auto-Gain (AGC) |
-| `/nm loop [a\|b\|clear]` | Seamless A–B chorus loop with seekbar markers |
+| `/nm eq` / `/nm speed` / `/nm reverb` / `/nm 8d` / `/nm sr` | EQ presets / Slowed-Nightcore / Stereo Reverb / 8D Orbit / 1-click Slowed+Reverb |
+| `/nm normalize` / `/nm loop [a\|b\|clear]` | Real-time RMS Auto-Gain (AGC) / Seamless A–B chorus loop |
+| `/nm quote` / `/nm worldvibe` (`/nm dj`) | Copy & share live lyric quote / Launch My Wave matched to MC biome & weather |
 | `/nm stats [play\|reset]` | Personal listening analytics card, Top-Hits 1-click play |
-| `/nm ring` | Toggle 3D World Spectrum Ring |
+| `/nm ring [ring\|halo\|aurora]` | Toggle or pick 3D World Visualizer style (Ring Ripples, Neon Halo, Aurora) |
 | `/nm sleep <min>` | Set Sleep Timer with smooth 10-second fade-out (`0` cancels) |
 | `/nm vol <0-100>` / `/nm bass <0-100>` | Adjust volume or Bass Boost |
 | `/nm seek <sec>` / `/nm offset <ms>` / `/nm trackoffset <ms>` | Seek, global LRC offset, or per-track LRC sync offset |
-| `/nm share` / `/nm now` / `/nm mute` | Copy Yandex track URL / Print clickable Now-Playing card / Toggle Mute |
+| `/nm share` / `/nm now` / `/nm mute` | Copy Yandex track URL / Print clickable Now-Playing card (+ BPM) / Toggle Mute |
 | `/nm listen [player]` (`/nm sync`) | Listen together with a nearby NeonMusic player (or auto-pick nearest) |
 | `/nm overhead [share\|self\|status\|demo]` | Toggle overhead 3D player, privacy, F5 self-view, nearby list, or 3D demo |
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for the complete release history from `v1.0.0` to `v1.3.4`.
+See [CHANGELOG.md](CHANGELOG.md) for the complete release history from `v1.0.0` to `v1.3.7`.
 
 ## Building from Source
 

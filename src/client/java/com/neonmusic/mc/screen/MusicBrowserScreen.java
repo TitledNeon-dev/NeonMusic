@@ -514,7 +514,9 @@ public class MusicBrowserScreen extends Screen {
 		MusicHudRenderer.drawCoverArt(g, bx + 12, by + 10, 30, cover, accent, accent2);
 		g.text(this.font, UiRenderHelper.fitUiText(this.font, active.title(), bw - 140, UiRenderHelper.YM_TEXT),
 			bx + 50, by + 13, UiRenderHelper.YM_TEXT, false);
-		g.text(this.font, UiRenderHelper.fitUiText(this.font, active.artistsDisplay(), bw - 140, UiRenderHelper.YM_TEXT_MUTED),
+		int bpm = controller.audio().getEstimatedBpm();
+		String artistLine = bpm > 0 ? (active.artistsDisplay() + "  •  " + bpm + " BPM") : active.artistsDisplay();
+		g.text(this.font, UiRenderHelper.fitUiText(this.font, artistLine, bw - 140, UiRenderHelper.YM_TEXT_MUTED),
 			bx + 50, by + 25, UiRenderHelper.YM_TEXT_MUTED, false);
 
 		// Special 3D theme pill for all 23 curated tracks!

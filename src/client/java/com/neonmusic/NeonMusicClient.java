@@ -353,12 +353,7 @@ public class NeonMusicClient implements ClientModInitializer {
 				return 1;
 			}))
 			.then(buildAbLoopCommandNode())
-			.then(ClientCommands.literal("ring").executes(ctx -> {
-				config.world3dSpectrumRing = !config.world3dSpectrumRing;
-				config.save();
-				hudRenderer.showToast("3D-кольцо спектра: " + (config.world3dSpectrumRing ? "ВКЛ" : "ВЫКЛ"), 2200L);
-				return 1;
-			}))
+			.then(buildRingCommandNode())
 			.then(ClientCommands.literal("sleep")
 				.then(ClientCommands.argument("minutes", IntegerArgumentType.integer(0, 240)).executes(ctx -> {
 					int min = IntegerArgumentType.getInteger(ctx, "minutes");
@@ -495,6 +490,26 @@ public class NeonMusicClient implements ClientModInitializer {
 				hudRenderer.showToast("Петля A–B отключена", 1800L);
 				return 1;
 			}));
+	}
+
+	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildRingCommandNode() {
+		var node = ClientCommands.literal("ring").executes(ctx -> {
+			config.world3dSpectrumRing = !config.world3dSpectrumRing;
+			config.save();
+			hudRenderer.showToast("3D-визуализатор (" + config.world3dSpectrumStyle.label() + "): "
+				+ (config.world3dSpectrumRing ? "ВКЛ" : "ВЫКЛ"), 2200L);
+			return 1;
+		});
+		for (NeonMusicConfig.WorldSpectrumStyle style : NeonMusicConfig.WorldSpectrumStyle.values()) {
+			node.then(ClientCommands.literal(style.cmdKey()).executes(ctx -> {
+				config.world3dSpectrumStyle = style;
+				config.world3dSpectrumRing = true;
+				config.save();
+				hudRenderer.showToast("3D-визуализатор: " + style.label(), 2200L);
+				return 1;
+			}));
+		}
+		return node;
 	}
 
 	private com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> buildReverbCommandNode() {
@@ -895,7 +910,9 @@ public class NeonMusicClient implements ClientModInitializer {
 		}
 		long pos = controller.audio().getPositionMs();
 		long dur = Math.max(1L, cur.durationMs());
-		String timeStr = UiRenderHelper.formatTime(pos) + " / " + UiRenderHelper.formatTime(dur);
+		int liveBpm = controller.audio().getEstimatedBpm();
+		String timeStr = UiRenderHelper.formatTime(pos) + " / " + UiRenderHelper.formatTime(dur)
+			+ (liveBpm > 0 ? (" • " + liveBpm + " BPM") : "");
 
 		String themeBadge = "";
 		var custom = lyricsManager.getActiveCustomTheme();

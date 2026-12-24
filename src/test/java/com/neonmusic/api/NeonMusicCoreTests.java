@@ -704,4 +704,41 @@ class NeonMusicCoreTests {
 		assertEquals("♪ Клановая жизнь — forestdump",
 			com.neonmusic.audio.WorldVibeDetector.formatLyricQuote("   ", t));
 	}
+
+	@Test
+	void tracksLiveBpmAccuratelyAcrossTemposAndResets() {
+		var tracker = new Mp3AudioEngine.BpmTracker();
+		assertEquals(0, tracker.getBpm());
+
+		// Feed a clean 120 BPM kick train (500ms intervals)
+		for (int i = 0; i < 8; i++) {
+			tracker.recordOnset(1000L + i * 500L);
+		}
+		int bpm120 = tracker.getBpm();
+		assertTrue(bpm120 >= 118 && bpm120 <= 122, "Expected ~120 BPM, got " + bpm120);
+
+		// Reset and feed a 140 BPM kick train (~428.5ms intervals)
+		tracker.reset();
+		assertEquals(0, tracker.getBpm());
+		for (int i = 0; i < 8; i++) {
+			tracker.recordOnset(Math.round(500L + i * (60_000.0 / 140.0)));
+		}
+		int bpm140 = tracker.getBpm();
+		assertTrue(bpm140 >= 138 && bpm140 <= 142, "Expected ~140 BPM, got " + bpm140);
+	}
+
+	@Test
+	void validatesWorldSpectrumStylesAndScaleClamping() {
+		assertEquals(3, NeonMusicConfig.WorldSpectrumStyle.values().length);
+		assertEquals(NeonMusicConfig.WorldSpectrumStyle.HALO, NeonMusicConfig.WorldSpectrumStyle.byKey("halo"));
+		assertEquals(NeonMusicConfig.WorldSpectrumStyle.AURORA, NeonMusicConfig.WorldSpectrumStyle.byKey("aurora"));
+
+		NeonMusicConfig cfg = new NeonMusicConfig();
+		cfg.world3dSpectrumScale = 9.9f;
+		cfg.clampAll();
+		assertEquals(1.80f, cfg.world3dSpectrumScale, 0.001f);
+		cfg.world3dSpectrumScale = 0.05f;
+		cfg.clampAll();
+		assertEquals(0.60f, cfg.world3dSpectrumScale, 0.001f);
+	}
 }

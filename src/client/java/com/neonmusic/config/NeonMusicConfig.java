@@ -199,6 +199,33 @@ public class NeonMusicConfig {
 		}
 	}
 
+	public enum WorldSpectrumStyle {
+		RING("Кольцо спектра", "ring"),
+		HALO("Неоновая корона", "halo"),
+		AURORA("Северное сияние", "aurora");
+
+		private final String label;
+		private final String cmdKey;
+		WorldSpectrumStyle(String label, String cmdKey) {
+			this.label = label;
+			this.cmdKey = cmdKey;
+		}
+		public String label() { return label; }
+		public String cmdKey() { return cmdKey; }
+		public WorldSpectrumStyle next() {
+			WorldSpectrumStyle[] vals = values();
+			return vals[(ordinal() + 1) % vals.length];
+		}
+		public static WorldSpectrumStyle byKey(String key) {
+			if (key == null || key.isBlank()) return RING;
+			String k = key.trim().toLowerCase(java.util.Locale.ROOT);
+			for (WorldSpectrumStyle s : values()) {
+				if (s.cmdKey.equals(k) || s.name().equalsIgnoreCase(k)) return s;
+			}
+			return RING;
+		}
+	}
+
 	// Auth
 	public String yandexToken = "";
 	public boolean showLoginPromptOnFirstJoin = true;
@@ -236,6 +263,7 @@ public class NeonMusicConfig {
 	public boolean hudHideOnDebugF3 = true;
 	public boolean hudHighContrast = false;
 	public boolean hudBeatVignette = false;
+	public boolean hudShowBpm = true;
 
 	// 3D Volumetric World Lyrics
 	public boolean lyrics3dEnabled = true;
@@ -262,6 +290,8 @@ public class NeonMusicConfig {
 	public int lyrics3dMaxActive = 28;
 	public boolean lyrics3dAdaptiveLod = true;
 	public boolean world3dSpectrumRing = false;
+	public WorldSpectrumStyle world3dSpectrumStyle = WorldSpectrumStyle.RING;
+	public float world3dSpectrumScale = 1.0f;
 
 	// Multiplayer Overhead 3D Player (Global Update v1.3.0)
 	public boolean overheadEnabled = true;
@@ -350,6 +380,7 @@ public class NeonMusicConfig {
 		if (eqPreset == null) eqPreset = EqPreset.FLAT;
 		if (speedMode == null) speedMode = SpeedMode.NORMAL;
 		if (reverbPreset == null) reverbPreset = ReverbPreset.OFF;
+		if (world3dSpectrumStyle == null) world3dSpectrumStyle = WorldSpectrumStyle.RING;
 		if (recentSearches == null) recentSearches = new ArrayList<>();
 		if (perTrackOffsets == null) perTrackOffsets = new HashMap<>();
 		while (recentSearches.size() > 8) recentSearches.remove(recentSearches.size() - 1);
@@ -374,6 +405,7 @@ public class NeonMusicConfig {
 		lyrics3dDriftSpeed = clamp(lyrics3dDriftSpeed, 0.0f, 0.14f);
 		lyrics3dOffsetMs = Math.max(-500, Math.min(600, lyrics3dOffsetMs));
 		lyrics3dMaxActive = Math.max(8, Math.min(48, lyrics3dMaxActive));
+		world3dSpectrumScale = clamp(world3dSpectrumScale, 0.60f, 1.80f);
 
 		if (presenceRelayHost == null) presenceRelayHost = "";
 		overheadScale = clamp(overheadScale, 0.60f, 1.80f);
@@ -410,6 +442,7 @@ public class NeonMusicConfig {
 		hudHideOnDebugF3 = true;
 		hudHighContrast = false;
 		hudBeatVignette = false;
+		hudShowBpm = true;
 	}
 
 	public Path getConfigDir() {
@@ -496,6 +529,8 @@ public class NeonMusicConfig {
 		lyrics3dDoubleSidedReadable = true;
 		lyrics3dMaxActive = 28;
 		lyrics3dAdaptiveLod = true;
+		world3dSpectrumStyle = WorldSpectrumStyle.RING;
+		world3dSpectrumScale = 1.0f;
 	}
 
 	public void resetOverheadDefaults() {
@@ -562,6 +597,7 @@ public class NeonMusicConfig {
 			this.hudHideOnDebugF3 = in.hudHideOnDebugF3;
 			this.hudHighContrast = in.hudHighContrast;
 			this.hudBeatVignette = in.hudBeatVignette;
+			this.hudShowBpm = in.hudShowBpm;
 			this.lyrics3dEnabled = in.lyrics3dEnabled;
 			this.lyrics3dMode = in.lyrics3dMode;
 			this.lyrics3dFont = in.lyrics3dFont;
@@ -592,6 +628,8 @@ public class NeonMusicConfig {
 			this.audio8dMode = in.audio8dMode;
 			this.audioAutoNormalize = in.audioAutoNormalize;
 			this.world3dSpectrumRing = in.world3dSpectrumRing;
+			if (in.world3dSpectrumStyle != null) this.world3dSpectrumStyle = in.world3dSpectrumStyle;
+			if (in.world3dSpectrumScale > 0.1f) this.world3dSpectrumScale = in.world3dSpectrumScale;
 			this.overheadEnabled = in.overheadEnabled;
 			this.overheadShowSelf = in.overheadShowSelf;
 			this.overheadShowLyrics = in.overheadShowLyrics;

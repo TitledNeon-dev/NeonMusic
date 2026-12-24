@@ -75,8 +75,9 @@ public class Mp3AudioEngine {
 	private final float[] monoRing = new float[512];
 	private int monoRingIdx = 0;
 
-	// Real-time audio analysis for HUD visualizer & 3D lyrics beat pulse
+	// Real-time audio analysis for HUD visualizer, live BPM & 3D lyrics beat pulse
 	private final float[] visualizerBands = new float[BAND_COUNT];
+	private final BpmTracker bpmTracker = new BpmTracker();
 	private volatile float audioLevel = 0.0f;
 	private volatile float beatEnergy = 0.0f;
 
@@ -239,6 +240,10 @@ public class Mp3AudioEngine {
 		return isPlaying() ? beatEnergy : 0.0f;
 	}
 
+	public int getEstimatedBpm() {
+		return isPlaying() ? bpmTracker.getBpm() : 0;
+	}
+
 	public float[] getVisualizerBandsSnapshot() {
 		float[] copy = new float[BAND_COUNT];
 		if (!isPlaying()) {
@@ -308,6 +313,7 @@ public class Mp3AudioEngine {
 		this.lastMeasuredPosMs = 0L;
 		this.lastMeasuredNano = 0L;
 		this.agcGain = 1.0f;
+		this.bpmTracker.reset();
 		this.clearLoop();
 		this.seekRequestMs.set(-1L);
 		this.seeking.set(false);
@@ -388,6 +394,7 @@ public class Mp3AudioEngine {
 			seeking.set(false);
 			clearLoop();
 			agcGain = 1.0f;
+			bpmTracker.reset();
 			lastMeasuredPosMs = 0L;
 			lastMeasuredNano = 0L;
 			audioLevel = 0.0f;
@@ -457,6 +464,7 @@ public class Mp3AudioEngine {
 					short[] prevFrameTail = new short[2];
 					float[] smoothBands = new float[BAND_COUNT];
 					float prevBassEnergy = 0.0f;
+					double bpmTimelineMs = 0.0;
 					// 3-band crossover DSP states (L/R) for Bass Boost + 6 EQ Presets + Reverb + 8D Orbit!
 					float lpL = 0.0f, lpR = 0.0f;
 					float hpL = 0.0f, hpR = 0.0f;
@@ -705,6 +713,8 @@ public class Mp3AudioEngine {
 
 						audioLevel = audioLevel * 0.62f + Math.min(1.0f, rms * 3.0f) * 0.38f;
 						beatEnergy = Math.max(beatEnergy * 0.80f, Math.min(1.0f, onset * 2.5f + subBass * 0.72f));
+						bpmTimelineMs += header.ms_per_frame() / Math.max(0.5, playbackRate);
+						bpmTracker.recordFrame(Math.round(bpmTimelineMs), onset, subBass);
 
 						synchronized (visualizerBands) {
 							for (int b = 0; b < BAND_COUNT; b++) {
@@ -800,6 +810,67 @@ public class Mp3AudioEngine {
 			if (activeLine == line) {
 				activeLine = null;
 			}
+		}
+	}
+
+	/**
+	 * Real-time median inter-onset BPM estimator (74–176 BPM octave-folded, zero GC per frame).
+	 * Automatically adapts when the player switches Slowed (0.82x) or Nightcore (1.25x)!
+	 */
+	public static final class BpmTracker {
+		private final long[] onsets = new long[12];
+		private final double[] scratchBpms = new double[12];
+		private int count = 0;
+		private int head = 0;
+		private long lastOnsetMs = -10_000L;
+		private volatile double smoothedBpm = 0.0;
+
+		public synchronized void reset() {
+			count = 0;
+			head = 0;
+			lastOnsetMs = -10_000L;
+			smoothedBpm = 0.0;
+		}
+
+		public synchronized void recordFrame(long timeMs, float onset, float subBass) {
+			if (onset > 0.14f && subBass > 0.24f && (timeMs - lastOnsetMs) >= 260L) {
+				recordOnset(timeMs);
+			}
+		}
+
+		public synchronized void recordOnset(long timeMs) {
+			if (count > 0 && timeMs <= lastOnsetMs) return;
+			lastOnsetMs = timeMs;
+			onsets[head] = timeMs;
+			head = (head + 1) % onsets.length;
+			if (count < onsets.length) count++;
+			if (count < 4) return;
+
+			int valid = 0;
+			int start = (head - count + onsets.length) % onsets.length;
+			for (int i = 1; i < count; i++) {
+				long t0 = onsets[(start + i - 1) % onsets.length];
+				long t1 = onsets[(start + i) % onsets.length];
+				long dt = t1 - t0;
+				if (dt < 240L || dt > 1700L) continue;
+				double bpm = 60_000.0 / dt;
+				while (bpm < 74.0) bpm *= 2.0;
+				while (bpm > 176.0) bpm *= 0.5;
+				scratchBpms[valid++] = bpm;
+			}
+			if (valid < 3) return;
+			Arrays.sort(scratchBpms, 0, valid);
+			double median = scratchBpms[valid / 2];
+			if (smoothedBpm <= 1.0) {
+				smoothedBpm = median;
+			} else {
+				smoothedBpm = smoothedBpm * 0.72 + median * 0.28;
+			}
+		}
+
+		public int getBpm() {
+			double v = smoothedBpm;
+			return v >= 60.0 ? (int) Math.round(v) : 0;
 		}
 	}
 

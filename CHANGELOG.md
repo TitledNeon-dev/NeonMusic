@@ -2,6 +2,14 @@
 
 All notable changes to **NeonMusic** (Minecraft 26.4 Fabric) are documented in this file.
 
+## [v1.3.7] — Real-Time BPM Detector & 3D World Visualizer 2.0 (Ring Ripples, Halo & Aurora)
+- **Real-Time Live BPM Estimator (`Mp3AudioEngine.BpmTracker`)**: median inter-onset bass beat detector (`74–176 BPM`, zero GC per frame) that automatically scales with Slowed/Nightcore speed! Displays live BPM in the HUD (`hudShowBpm`), Karaoke header, and `/nm now` chat card.
+- **3D Holographic World Visualizer 2.0 (`WorldSpectrumVisualizer`)**: upgraded from 1 fixed ring to **3 selectable 3D visual styles** (`H` → `3D-текст` or `/nm ring [ring|halo|aurora]`) + configurable scale (`60%–180%`):
+  - **Кольцо спектра (`RING`)**: 32-bar Goertzel DFT ring + **expanding ground bass shockwave ripples** on strong beats!
+  - **Неоновая корона (`HALO`)**: luminous double-ribbon floating audio wave orbiting around chest height!
+  - **Северное сияние (`AURORA`)**: towering translucent northern-lights curtains dancing softly in album colors!
+- Expanded automated test suite to **33 JUnit tests** and updated `README.md`.
+
 ## [v1.3.6] — Live Karaoke Sync Toolbar, Lyric Quotes (`/nm quote`) & Minecraft World DJ
 - **Live Per-Track LRC Calibration Toolbar (`MusicBrowserScreen` → `Текст`)**: fine-tune lyrics timing on the fly with **`-50`**, live **`0мс`** reset badge, and **`+50`** buttons directly in the Karaoke tab header!
 - **Lyric Quotes to Clipboard & Chat (`/nm quote` + Right-Click)**: click **`Цитата`** in the Karaoke tab, right-click any lyric line, or type `/nm quote` to copy `«Строчка» — Исполнитель — Трек` and print a clickable quote card in chat.

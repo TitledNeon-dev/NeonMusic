@@ -618,7 +618,9 @@ public class MusicHudRenderer {
 			? (String.format(java.util.Locale.ROOT, "%.2fx • ", sm.rate())) : "";
 		String fxPrefix = (controller.config().audio8dMode ? "8D • " : "")
 			+ (controller.config().reverbPreset != null && controller.config().reverbPreset != NeonMusicConfig.ReverbPreset.OFF ? "Rev • " : "");
-		String prefix = sleepPrefix + loopPrefix + speedPrefix + fxPrefix;
+		int liveBpm = controller.config().hudShowBpm ? controller.audio().getEstimatedBpm() : 0;
+		String bpmPrefix = liveBpm > 0 ? (liveBpm + " BPM • ") : "";
+		String prefix = sleepPrefix + loopPrefix + speedPrefix + fxPrefix + bpmPrefix;
 		if (track == null && !editorPreview) {
 			return prefix + (controller.isLoggedIn() ? "Яндекс Музыка" : "Войдите через [M]");
 		}
